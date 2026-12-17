@@ -5,6 +5,7 @@ import { API, EXAMPLES } from '../data/examples';
 import { api, type FileInfo } from '../lib/api';
 import { debugPython, loadPython, runPython, runTerminal, type DebugResult } from '../lib/python';
 import { useDismiss } from '../lib/useDismiss';
+import { highlight } from '../lib/highlight';
 
 const LINE_H = 24;   // must match .editor line-height
 type Tab = 'output' | 'terminal' | 'debugger';
@@ -125,7 +126,7 @@ export default function CodePage() {
 
   return (
     <div className="app">
-      <TopBar page="code" />
+      <TopBar page="code" label={false} />
       <div className="body">
         <section className="editor-wrap" aria-label="Editor">
           <div className="editor-head">
@@ -169,6 +170,7 @@ export default function CodePage() {
             <div className="code-area" style={{ height: lines * LINE_H + 28 }}>
               {ev && <div className="line-hl" style={{ top: 14 + (ev.line - 1) * LINE_H }} />}
               {errLine && <div className="line-hl err" style={{ top: 14 + (errLine - 1) * LINE_H }} />}
+              <pre className="hl" aria-hidden="true">{highlight(code)}{'\n'}</pre>
               <textarea ref={taRef} value={code} onChange={(e) => { setCode(e.target.value); if (dbg) setDbg(null); }} onKeyDown={onKey} spellCheck={false}
                 aria-label="Python code" readOnly={!!dbg} />
             </div>
@@ -193,7 +195,7 @@ export default function CodePage() {
             {tab === 'terminal' && (
               <div className="dock-body terminal" onClick={() => document.getElementById('qs-term')?.focus()}>
                 <div className="hint" style={{ padding: '0 0 6px' }}>Python terminal. Variables from your last Run or Debug are here, e.g. type <code>s.state</code>.</div>
-                {term.map((l, i) => <pre key={i} className={l.kind}>{l.kind === 'in' ? '>>> ' + l.text : l.text}</pre>)}
+                {term.map((l, i) => <pre key={i} className={l.kind}>{l.kind === 'in' ? <><span className="syn-cls">{'>>> '}</span>{highlight(l.text)}</> : l.text}</pre>)}
                 <div className="prompt" ref={termEnd}>
                   <span>&gt;&gt;&gt;</span>
                   <input id="qs-term" value={termLine} onChange={(e) => setTermLine(e.target.value)} onKeyDown={termKey} spellCheck={false} autoComplete="off" aria-label="Terminal input" />

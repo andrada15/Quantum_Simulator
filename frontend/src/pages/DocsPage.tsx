@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import TopBar from '../components/TopBar';
 import { DOCS, DOC_SECTIONS } from '../data/docs';
+import { highlight } from '../lib/highlight';
 
 export default function DocsPage({ topic }: { topic: string }) {
   const [query, setQuery] = useState('');
@@ -12,7 +13,7 @@ export default function DocsPage({ topic }: { topic: string }) {
 
   return (
     <div className="app">
-      <TopBar page="docs" />
+      <TopBar page="docs" label={false} />
       <div className="body">
         <aside className="doc-side" aria-label="Topics">
           <input type="search" aria-label="Search the docs" placeholder="Search: purity, Bell, T1…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -40,7 +41,7 @@ export default function DocsPage({ topic }: { topic: string }) {
             {current.works && <p style={{ fontSize: 14 }}><strong>Works with:</strong> {current.works}</p>}
             <div>
               <div className="group-title" style={{ marginBottom: 8 }}>In code</div>
-              <pre className="codeblock">{current.code}</pre>
+              <pre className="codeblock">{highlight(current.code)}</pre>
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <a className="run-btn" href="#circuit" style={{ textDecoration: 'none' }}>Use it in the circuit builder</a>

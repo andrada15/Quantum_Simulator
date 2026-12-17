@@ -18,7 +18,7 @@ export function Logo() {
   );
 }
 
-export default function TopBar({ page, children }: { page: string; children?: ReactNode }) {
+export default function TopBar({ page, children, label = true }: { page: string; children?: ReactNode; label?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useDismiss(open, () => setOpen(false));
   const current = PAGES.find((p) => p.name.toLowerCase() === page)?.name ?? '';
@@ -29,7 +29,7 @@ export default function TopBar({ page, children }: { page: string; children?: Re
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" /></svg>
         </button>
         <button className="brand" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Logo /><b>Quantum Simulator</b>{current && <span>· {current}</span>}
+          <Logo /><b>Quantum Simulator</b>{label && current && <span>· {current}</span>}
         </button>
         {open && (
           <div className="popover" role="menu" aria-label="Pages" style={{ top: 44, width: 300 }}>

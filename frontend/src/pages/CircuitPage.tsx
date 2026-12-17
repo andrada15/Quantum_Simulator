@@ -31,7 +31,7 @@ export default function CircuitPage() {
   const [params, setParams] = useState<Record<string, Record<string, string>>>(() => Object.fromEntries(MEASURES.map((m) => [m.id, Object.fromEntries(m.params.map((p) => [p.key, p.value]))])));
   const [outOn, setOutOn] = useState<Record<OutId, boolean>>({ view3d: true, state: false, probs: true, amps: false, density: false, purity: true });
   const [pop, setPop] = useState<'' | 'arch' | 'meas' | 'out' | 'io'>('');
-  const [open, setOpen] = useState<'gates' | 'noise' | 'tools' | ''>('gates');
+  const [open, setOpen] = useState<'gates' | 'noise' | ''>('gates');
 
   // ----- run -----
   const [running, setRunning] = useState(false);
@@ -111,15 +111,6 @@ export default function CircuitPage() {
     try { const c = fromJSON(JSON.parse(await f.text())); setNq(c.nq); setInit(c.init); setGates(c.gates); setResults(null); setRunError(null); }
     catch (e: any) { setRunError('Could not import: ' + (e?.message ?? e)); }
     setPop('');
-  };
-
-  // ----- gate tools -----
-  const [toolGate, setToolGate] = useState('H_gate()');
-  const [toolOut, setToolOut] = useState('');
-  const runTool = async (expr: string) => {
-    setToolOut('…');
-    const { out, error } = await runPython(`np.set_printoptions(precision=3, suppress=True)\n_g = ${toolGate}\nprint(${expr})`);
-    setToolOut(error ?? out);
   };
 
   const outNames = OUTPUTS.filter((o) => outOn[o.id]).map((o) => o.short);
@@ -220,7 +211,6 @@ export default function CircuitPage() {
         {/* ---------- left panel ---------- */}
         <aside className="side" aria-label="Building blocks">
           <Acc id="gates" open={open} setOpen={setOpen} title="Gates" summary={`${GATES.length} gates · drag onto the circuit`}>
-            <div className="hint">Drag a gate onto a wire. A gate that doesn’t fit can’t be dropped. Click a placed gate and press Delete to remove it.</div>
             {GATE_GROUPS.map((g) => (
               <div key={g.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div className="group-title">{g.title}</div>
@@ -256,21 +246,6 @@ export default function CircuitPage() {
                 {noiseErrors.map(([t, b]) => <div key={t} className="alert" role="alert"><strong style={{ display: 'block' }}>{t}</strong>{b}</div>)}
               </>
             )}
-          </Acc>
-          <Acc id="tools" open={open} setOpen={setOpen} title="Gate tools" summary="Determinant, eigenvalues, export…">
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--ink-2)' }}>Gate
-              <select className="sel" value={toolGate} onChange={(e) => { setToolGate(e.target.value); setToolOut(''); }}>
-                {['H_gate()', 'X_gate()', 'Y_gate()', 'Z_gate()', 'S_gate()', 'T_gate()'].map((g) => <option key={g} value={g}>{g.replace('_gate()', '')}</option>)}
-                <option value="np.array([[1,0,0,0],[0,1,0,0],[0,0,0,1],[0,0,1,0]])">CNOT</option>
-              </select>
-            </label>
-            <div className="tiles">
-              {[['Determinant', 'np.round(compute_determinant(_g), 3)'], ['Transpose', 'compute_transpose(_g)'], ['Adjoint', 'compute_adjoint(_g)'], ['Rank', 'compute_rank(_g)'],
-                ['Eigenvalues', 'np.round(get_eigen(_g)[0], 3)'], ['Unitary?', 'is_valid_gate(_g)']].map(([n, ex]) => (
-                <button key={n} className="pill-btn" onClick={() => runTool(ex)}>{n}</button>
-              ))}
-            </div>
-            {toolOut && <div className="mono-box">{toolOut}</div>}
           </Acc>
         </aside>
 
@@ -368,7 +343,7 @@ export default function CircuitPage() {
 
 function Chevron() { return <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>; }
 
-function Acc({ id, open, setOpen, title, summary, error, children }: { id: 'gates' | 'noise' | 'tools'; open: string; setOpen: (v: any) => void; title: string; summary: string; error?: boolean; children: React.ReactNode }) {
+function Acc({ id, open, setOpen, title, summary, error, children }: { id: 'gates' | 'noise'; open: string; setOpen: (v: any) => void; title: string; summary: string; error?: boolean; children: React.ReactNode }) {
   const isOpen = open === id;
   return (
     <div className="acc">
