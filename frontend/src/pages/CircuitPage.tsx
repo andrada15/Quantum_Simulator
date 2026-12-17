@@ -199,7 +199,7 @@ export default function CircuitPage() {
           <div className="spacer" />
           <div className="pop-wrap">
             <button className="round-btn" aria-label="Import or export the circuit" title="Import / Export" aria-expanded={pop === 'io'} onClick={() => setPop(pop === 'io' ? '' : 'io')}>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#3F4555" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M5 2v9M2.5 8.5L5 11l2.5-2.5M11 14V5M8.5 7.5L11 5l2.5 2.5" /></svg>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M5 2v9M2.5 8.5L5 11l2.5-2.5M11 14V5M8.5 7.5L11 5l2.5 2.5" /></svg>
             </button>
             {pop === 'io' && (
               <div className="popover right" role="menu" style={{ width: 210 }}>
@@ -258,7 +258,7 @@ export default function CircuitPage() {
             )}
           </Acc>
           <Acc id="tools" open={open} setOpen={setOpen} title="Gate tools" summary="Determinant, eigenvalues, export…">
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#3F4555' }}>Gate
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--ink-2)' }}>Gate
               <select className="sel" value={toolGate} onChange={(e) => { setToolGate(e.target.value); setToolOut(''); }}>
                 {['H_gate()', 'X_gate()', 'Y_gate()', 'Z_gate()', 'S_gate()', 'T_gate()'].map((g) => <option key={g} value={g}>{g.replace('_gate()', '')}</option>)}
                 <option value="np.array([[1,0,0,0],[0,1,0,0],[0,0,0,1],[0,0,1,0]])">CNOT</option>
@@ -317,11 +317,11 @@ export default function CircuitPage() {
                       </div>) : <div><div className="k">Probabilities</div><div className="loading">Too many states to chart; see the state vector.</div></div>)}
                     {outOn.amps && nqRes <= 4 && (
                       <div style={{ flex: '2 1 340px' }}>
-                        <div className="k">Amplitudes · <span style={{ color: 'var(--accent)' }}>real</span> / <span style={{ color: '#C2410C' }}>imaginary</span></div>
+                        <div className="k">Amplitudes · <span style={{ color: 'var(--accent)' }}>real</span> / <span style={{ color: 'var(--g-user-solid)' }}>imaginary</span></div>
                         <div className="bars" style={{ alignItems: 'center', borderBottom: 0 }}>{results.state_re.map((re, i) => (
                           <div key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, justifyContent: 'center' }}>
                             <i style={{ width: 8, height: Math.abs(re) * 50 + 1, transform: `translateY(${re < 0 ? 25 * Math.abs(re) : -25 * Math.abs(re)}px)` }} />
-                            <i style={{ width: 8, height: Math.abs(results.state_im[i]) * 50 + 1, background: '#C2410C', transform: `translateY(${results.state_im[i] < 0 ? 25 * Math.abs(results.state_im[i]) : -25 * Math.abs(results.state_im[i])}px)` }} />
+                            <i style={{ width: 8, height: Math.abs(results.state_im[i]) * 50 + 1, background: 'var(--g-user-solid)', transform: `translateY(${results.state_im[i] < 0 ? 25 * Math.abs(results.state_im[i]) : -25 * Math.abs(results.state_im[i])}px)` }} />
                           </div>))}</div>
                         <div className="bar-labels">{results.state_re.map((_, i) => <span key={i}>{i.toString(2).padStart(nqRes, '0')}</span>)}</div>
                       </div>)}
@@ -335,7 +335,7 @@ export default function CircuitPage() {
                       <div style={{ flex: '1 1 260px' }}>
                         <div className="k">Density matrix |ρ|</div>
                         <div className="heat" style={{ gridTemplateColumns: `repeat(${results.rho_abs.length}, minmax(26px, 1fr))` }}>
-                          {results.rho_abs.flatMap((row, i) => row.map((v, j) => <span key={i + '-' + j} style={{ background: v > 0.25 ? '#1E3A8A' : v > 0.01 ? '#BFD0FA' : '#F1EEE7', color: v > 0.25 ? '#fff' : '#3F4555' }}>{v.toFixed(2)}</span>))}
+                          {results.rho_abs.flatMap((row, i) => row.map((v, j) => <span key={i + '-' + j} style={{ background: v > 0.25 ? 'var(--heat-hi)' : v > 0.01 ? 'var(--heat-mid)' : 'var(--heat-lo)', color: v > 0.25 ? 'var(--heat-hi-ink)' : 'var(--ink-2)' }}>{v.toFixed(2)}</span>))}
                         </div>
                       </div>) : <div><div className="k">Density matrix</div><div className="loading">Shown up to 3 qubits.</div></div>)}
                   </>
@@ -366,7 +366,7 @@ export default function CircuitPage() {
   );
 }
 
-function Chevron() { return <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="#5B6172" strokeWidth="1.8" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>; }
+function Chevron() { return <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>; }
 
 function Acc({ id, open, setOpen, title, summary, error, children }: { id: 'gates' | 'noise' | 'tools'; open: string; setOpen: (v: any) => void; title: string; summary: string; error?: boolean; children: React.ReactNode }) {
   const isOpen = open === id;
@@ -374,7 +374,7 @@ function Acc({ id, open, setOpen, title, summary, error, children }: { id: 'gate
     <div className="acc">
       <button aria-expanded={isOpen} onClick={() => setOpen(isOpen ? '' : id)}>
         <span className="t"><b>{title}</b><span className={error ? 'err' : ''}>{summary}</span></span>
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#5B6172" strokeWidth="2" aria-hidden="true" style={{ transform: isOpen ? 'rotate(180deg)' : undefined }}><path d="M4 6l4 4 4-4" /></svg>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" style={{ transform: isOpen ? 'rotate(180deg)' : undefined }}><path d="M4 6l4 4 4-4" /></svg>
       </button>
       {isOpen && <div className="acc-body">{children}</div>}
     </div>
@@ -411,7 +411,7 @@ function GateView({ g, selected, onSelect, onRemove, onDragStart, onDragEnd }: {
     return (
       <div {...common} className={'g' + (selected ? ' sel' : '')} style={{ left: x0, top: top * ROW_H, width: COL_W, height: h, background: 'transparent' }} aria-label={`Controlled-${name}, control q${c}, target q${t}`}>
         <span className="ctrl-line" style={{ left: cx - 1, top: (Math.min(c, t) - top) * ROW_H + ROW_H / 2, height: Math.abs(t - c) * ROW_H }} />
-        <span className="ctrl-dot" style={{ left: cx - 7, top: (c - top) * ROW_H + ROW_H / 2 - 7, background: '#C2410C' }} />
+        <span className="ctrl-dot" style={{ left: cx - 7, top: (c - top) * ROW_H + ROW_H / 2 - 7, background: 'var(--g-user-solid)' }} />
         <span className="g user" style={{ position: 'absolute', left: cx - TILE / 2, top: (t - top) * ROW_H + (ROW_H - TILE) / 2, width: TILE, height: TILE }}>{name}</span>{x}
       </div>
     );
