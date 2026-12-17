@@ -244,20 +244,22 @@ export function mountTransmon(root: HTMLElement): () => void {
   const Q0 = new THREE.Vector3(-3.2, 0.6, 0.8);
   const PH = [
     { id: 'gen',   k: 'H on q0 · 1/5', lvl: 'fridge',   dur: 3.2 },
-    { id: 'down',  k: 'H on q0 · 2/5', lvl: 'fridge',   dur: 4.0 },
-    { id: 'chip',  k: 'H on q0 · 3/5', lvl: 'chip',     dur: 3.2 },
+    { id: 'down',  k: 'H on q0 · 2/5', lvl: 'fridge',   dur: 6.0 },
+    { id: 'chip',  k: 'H on q0 · 3/5', lvl: 'chip',     dur: 4.5 },
     { id: 'hgate', k: 'H on q0 · 4/5 · gate applied', lvl: 'chip', dur: 4.0 },
-    { id: 'hjunc', k: 'H on q0 · 5/5 · inside q0’s junction', lvl: 'junction', dur: 6.0 },
+    { id: 'hjunc', k: 'H on q0 · 5/5 · inside q0’s junction', lvl: 'junction', dur: 8.0 },
     { id: 'cnot',  k: 'CNOT on q0, q1 · gate applied', lvl: 'chip', dur: 10.0 },
-    { id: 'cjunc', k: 'CNOT · inside q1’s junction', lvl: 'junction', dur: 6.0 },
+    { id: 'cjunc', k: 'CNOT · inside q1’s junction', lvl: 'junction', dur: 8.0 },
     { id: 'probe', k: 'Readout · 1/5', lvl: 'chip',     dur: 3.6 },
     { id: 'ring',  k: 'Readout · 2/5 · collapse', lvl: 'chip', dur: 4.4 },
-    { id: 'rjunc', k: 'Readout · 3/5 · inside q0’s junction', lvl: 'junction', dur: 5.0 },
-    { id: 'amp',   k: 'Readout · 4/5', lvl: 'fridge',   dur: 4.8 },
+    { id: 'rjunc', k: 'Readout · 3/5 · inside q0’s junction', lvl: 'junction', dur: 7.0 },
+    { id: 'amp',   k: 'Readout · 4/5', lvl: 'fridge',   dur: 6.5 },
     { id: 'digit', k: 'Readout · 5/5', lvl: 'fridge',   dur: 4.0 }
   ];
   const IX = Object.fromEntries(PH.map((x, i) => [x.id, i]));
   const HOLD = 5.0;
+  const LEAD = 2.0;   // extra seconds to look around each time the story moves to another level
+  const leadOf = (i) => PH[i].lvl !== PH[(i - 1 + PH.length) % PH.length].lvl ? LEAD : 0;
   const ST = {
     s0: { amp: { 0: 1 }, txt: '|000⟩' },
     s1: { amp: { 0: Math.SQRT1_2, 4: Math.SQRT1_2 }, txt: '(|000⟩ + |100⟩) / √2' },
@@ -265,7 +267,8 @@ export function mountTransmon(root: HTMLElement): () => void {
   };
   const stOf = (k) => k === 's3' ? (bit ? { amp: { 6: 1 }, txt: '|110⟩  (collapsed)' } : { amp: { 0: 1 }, txt: '|000⟩  (collapsed)' }) : ST[k];
   // ---------- small callout that rides next to whatever is moving ----------
-  const calloutEl = $('callout'), calloutBody = $('calloutBody'), calloutArrow = $('calloutArrow');
+  const calloutEl = $('callout'), calloutBody = $('calloutBody');
+  const leader = $('leader'), leaderPath = $('leaderPath'), leaderDot = $('leaderDot');
   const _v = new THREE.Vector3();
   const CJ = new THREE.Vector3(0, 0.75, 0), CQ0 = new THREE.Vector3(-3.2, 2.25, 0.8), CCOUP = new THREE.Vector3(-1.6, 0.45, 0.8), CRES = new THREE.Vector3(-1.6, 0.3, -2.4), CRACK = new THREE.Vector3(0, 8.0, 0);
   let lastCallout = '';
@@ -290,19 +293,24 @@ export function mountTransmon(root: HTMLElement): () => void {
     if (PID === 'amp') { pos = at(PK.read); head = 'Readout line going up';
       txt = p < 0.15 ? 'The signal leaves the chip, far too weak to read.' : p < 0.32 ? 'First amplifier, at 0.01 kelvin: about 100 times stronger, adding almost no noise (a travelling-wave parametric amplifier).' : p < 0.55 ? 'Up through the cold stages.' : p < 0.75 ? 'Second amplifier, at 4 kelvin: about 8,000 times stronger (a low-noise transistor amplifier).' : 'On to room temperature.'; }
     if (PID === 'digit') { pos = CRACK; head = 'Digitizer · the detector'; txt = 'Records 80 nanoseconds of signal and turns it into one point. Points for 0 and for 1 fall in two separate clouds; the cloud gives the bit.'; code = 'q0 = ' + bit + ', q1 = ' + bit; }
-    if (!pos || current !== P.lvl) { calloutEl.hidden = true; return; }
+    if (!pos || current !== P.lvl) { calloutEl.hidden = true; leader.style.display = 'none'; return; }
     const html = '<b>' + head + '</b>' + txt + (code ? '<code>' + code + '</code>' : '');
     if (html !== lastCallout) { calloutBody.innerHTML = html; lastCallout = html; }
     _v.copy(pos).project(camera);
-    if (_v.z > 1) { calloutEl.hidden = true; return; }
-    calloutEl.hidden = false;
+    if (_v.z > 1) { calloutEl.hidden = true; leader.style.display = 'none'; return; }
+    calloutEl.hidden = false; leader.style.display = 'block';
     const W = vp.clientWidth, H = vp.clientHeight, w = calloutEl.offsetWidth, h = calloutEl.offsetHeight;
     const x = (_v.x + 1) / 2 * W, y = (1 - _v.y) / 2 * H;
-    // keep the whole box inside the 3D frame, clear of the step tag (top) and the player (bottom)
-    const left = Math.min(Math.max(x - w / 2, 10), W - w - 10), top = Math.min(Math.max(y - h - 16, 56), H - h - 16);
+    // the box sits in a column at the side opposite the thing it explains, so it never covers the drawing
+    const onRight = x < W / 2;   // point on the left half → box on the right, and the other way round
+    const left = onRight ? W - w - 24 : 24;
+    const top = Math.min(Math.max(y - h / 2, 64), H - h - 72);
     calloutEl.style.transform = 'translate(' + left.toFixed(1) + 'px,' + top.toFixed(1) + 'px)';
-    const ax = x - left, onTarget = Math.abs(top - (y - h - 16)) < 2 && ax > 10 && ax < w - 10;
-    calloutArrow.style.display = onTarget ? 'block' : 'none'; calloutArrow.style.left = ax + 'px';
+    // leader: from the box edge to the point, ending in an arrowhead
+    const sx = onRight ? left : left + w, sy = top + h / 2;
+    const bend = Math.max(60, Math.abs(x - sx) * 0.45) * (onRight ? -1 : 1);
+    leaderPath.setAttribute('d', `M${sx.toFixed(1)},${sy.toFixed(1)} C${(sx + bend).toFixed(1)},${sy.toFixed(1)} ${(x - bend * 0.6).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`);
+    leaderDot.setAttribute('cx', sx.toFixed(1)); leaderDot.setAttribute('cy', sy.toFixed(1));
   }
   let ph = 0, tp = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, bit = 0, iqShot = null;
   function jump(i) { ph = (i + PH.length) % PH.length; tp = 0; if (PH[ph].id === 'probe') newShot(); }
@@ -359,8 +367,9 @@ export function mountTransmon(root: HTMLElement): () => void {
   function tick() {
     if (stopped) return;
     const dt = Math.min(clock.getDelta(), 0.05), T = clock.elapsedTime;
-    if (playing) { tp += dt; if (tp > PH[ph].dur + HOLD) jump(ph + 1); }
-    const P = PH[ph], p = Math.min(tp / P.dur, 1), holding = tp > P.dur;
+    const lead = leadOf(ph);
+    if (playing) { tp += dt; if (tp > lead + PH[ph].dur + HOLD) jump(ph + 1); }
+    const P = PH[ph], p = Math.min(Math.max(tp - lead, 0) / P.dur, 1), holding = tp > lead + P.dur;
     $('capTag').textContent = P.k;
     $('pausedPill').hidden = playing || exploring;
     if (exploring && !dragging && performance.now() - lastTouch > 5000) setFollow(true);

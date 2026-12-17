@@ -1,7 +1,11 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 
-// https://vite.dev/config/
+// /api goes to the optional account server (backend/app.py on port 8000), so cookies stay same-origin.
+const proxy = { '/api': 'http://localhost:8000' };
+
 export default defineConfig({
   plugins: [react()],
-})
+  server: { proxy },
+  preview: { proxy },
+});
