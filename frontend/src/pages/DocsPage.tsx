@@ -43,10 +43,6 @@ export default function DocsPage({ topic }: { topic: string }) {
               <div className="group-title" style={{ marginBottom: 8 }}>In code</div>
               <pre className="codeblock">{highlight(current.code)}</pre>
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <a className="run-btn" href="#circuit" style={{ textDecoration: 'none' }}>Use it in the circuit builder</a>
-              <a className="pill-btn" href="#code" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', height: 34, color: 'var(--ink)' }}>Try it in code</a>
-            </div>
           </div>
         </article>
       </div>
