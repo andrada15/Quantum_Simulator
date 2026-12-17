@@ -2,17 +2,16 @@
    Panels are square and joined by 1px lines; only things you press are round. Code and values use IBM Plex Mono.
    Themes: light (warm cream, default), dark, Catppuccin Latte and Catppuccin Mocha — chosen in Settings › Appearance. */
 :root, [data-theme="light"] {
-  --cream: #F2EDE3; --stone: #E7E3D9; --paper: #FFFFFF; --line: #E0DACD; --line-strong: #CFC8B8;
+  --cream: #E6E8F0; --stone: #DCDFE8; --paper: #FFFFFF; --line: #D5D9E3; --line-strong: #C3C8D4;
   --ink: #14161F; --ink-2: #3F4555; --muted: #5B6172; --faint: #8B90A8;
-  --hover: #F6F4EF; --chip: #ECE7DC; --wire: #CFC8B8; --disabled: #D9D4C8;
+  --hover: #F1F3F8; --chip: #E1E4EC; --wire: #C3C8D4; --disabled: #CDD1DC;
   --accent: #1D4ED8; --accent-ink: #FFFFFF; --accent-soft: #EEF2FF; --api: #1E3A8A;
   --danger-bg: #FEF2F2; --danger-line: #FECACA; --danger-ink: #7F1D1D; --danger-strong: #B91C1C;
   --g-one: #DBEAFE; --g-one-ink: #1E3A8A; --g-one-line: #93C5FD;
   --g-two: #EDE9FE; --g-two-ink: #4C1D95; --g-two-line: #C4B5FD; --g-two-solid: #6D4FC2;
   --g-three: #FCE7F3; --g-three-ink: #831843; --g-three-line: #F9A8D4;
   --g-user: #FFEDD5; --g-user-ink: #7C2D12; --g-user-line: #FDBA74; --g-user-solid: #C2410C;
-  --code-bg: #1B1D2A; --code-fg: #E6E8F0; --code-num: #8B90A8; --code-line: rgba(255, 214, 102, .14);
-  --heat-hi: #1E3A8A; --heat-hi-ink: #FFFFFF; --heat-mid: #BFD0FA; --heat-lo: #F1EEE7;
+  --heat-hi: #1E3A8A; --heat-hi-ink: #FFFFFF; --heat-mid: #BFD0FA; --heat-lo: #EEF0F5;
   --shadow: 0 12px 32px rgba(20,22,31,.14);
   color-scheme: light;
 }
@@ -26,7 +25,6 @@
   --g-two: #2E2650; --g-two-ink: #D7CCFF; --g-two-line: #5C4C9E; --g-two-solid: #A895F2;
   --g-three: #4A2238; --g-three-ink: #FFC6E3; --g-three-line: #8C4470;
   --g-user: #4A2E17; --g-user-ink: #FFD7B0; --g-user-line: #94592A; --g-user-solid: #F59E5B;
-  --code-bg: #141416; --code-fg: #E6E8F0; --code-num: #6C7086; --code-line: rgba(255, 214, 102, .12);
   --heat-hi: #7AA2FF; --heat-hi-ink: #10131C; --heat-mid: #34466E; --heat-lo: #2F2D29;
   --shadow: 0 12px 32px rgba(0,0,0,.45);
   color-scheme: dark;
@@ -41,7 +39,6 @@
   --g-two: #E6D8FB; --g-two-ink: #5E1FB0; --g-two-line: #A87BF2; --g-two-solid: #8839EF;
   --g-three: #F8DDF0; --g-three-ink: #9A3D86; --g-three-line: #EA76CB;
   --g-user: #FDE2CF; --g-user-ink: #A8430A; --g-user-line: #FE640B; --g-user-solid: #FE640B;
-  --code-bg: #303446; --code-fg: #C6D0F5; --code-num: #838BA7; --code-line: rgba(229, 200, 144, .16);
   --heat-hi: #1E66F5; --heat-hi-ink: #EFF1F5; --heat-mid: #B5C8F8; --heat-lo: #E6E9EF;
   --shadow: 0 12px 32px rgba(76,79,105,.18);
   color-scheme: light;
@@ -56,12 +53,56 @@
   --g-two: #2F2A4A; --g-two-ink: #CBA6F7; --g-two-line: #6E5AA0; --g-two-solid: #CBA6F7;
   --g-three: #3E2840; --g-three-ink: #F5C2E7; --g-three-line: #8A5C83;
   --g-user: #3E2E25; --g-user-ink: #FAB387; --g-user-line: #9A6A4C; --g-user-solid: #FAB387;
-  --code-bg: #11111B; --code-fg: #CDD6F4; --code-num: #6C7086; --code-line: rgba(249, 226, 175, .1);
   --heat-hi: #89B4FA; --heat-hi-ink: #11111B; --heat-mid: #3A4A6E; --heat-lo: #252536;
   --shadow: 0 12px 32px rgba(0,0,0,.5);
   color-scheme: dark;
 }
+[data-theme="panda"] {   /* Panda Syntax palette */
+  --cream: #242526; --stone: #1F2021; --paper: #292A2B; --line: #3A3C3F; --line-strong: #4A4D51;
+  --ink: #E6E6E6; --ink-2: #CFCFCF; --muted: #A9ABAE; --faint: #757880;
+  --hover: #333537; --chip: #333537; --wire: #55585D; --disabled: #3A3C3F;
+  --accent: #FF75B5; --accent-ink: #1D1E1F; --accent-soft: #46303D; --api: #6FC1FF;
+  --danger-bg: #43272F; --danger-line: #7A3A4C; --danger-ink: #FF9AC1; --danger-strong: #FF4B82;
+  --g-one: #22384A; --g-one-ink: #6FC1FF; --g-one-line: #3E6A8E;
+  --g-two: #3A2E46; --g-two-ink: #C9A6F2; --g-two-line: #6F5793; --g-two-solid: #B084EB;
+  --g-three: #462B3B; --g-three-ink: #FF9AC1; --g-three-line: #8C4C6C;
+  --g-user: #45352A; --g-user-ink: #FFB86C; --g-user-line: #8C6A45; --g-user-solid: #FFB86C;
+  --heat-hi: #6FC1FF; --heat-hi-ink: #1D1E1F; --heat-mid: #2E4A60; --heat-lo: #303234;
+  --shadow: 0 12px 32px rgba(0,0,0,.5);
+  color-scheme: dark;
+}
+[data-theme="nord"] {   /* Nord palette */
+  --cream: #3B4252; --stone: #2B303B; --paper: #2E3440; --line: #434C5E; --line-strong: #4C566A;
+  --ink: #ECEFF4; --ink-2: #E5E9F0; --muted: #D8DEE9; --faint: #8A93A6;
+  --hover: #3B4252; --chip: #3B4252; --wire: #4C566A; --disabled: #434C5E;
+  --accent: #88C0D0; --accent-ink: #2E3440; --accent-soft: #3A4A5A; --api: #88C0D0;
+  --danger-bg: #4A3740; --danger-line: #7A4A55; --danger-ink: #E4A0A7; --danger-strong: #BF616A;
+  --g-one: #3B4A5C; --g-one-ink: #88C0D0; --g-one-line: #5E81AC;
+  --g-two: #463F55; --g-two-ink: #C9A8C4; --g-two-line: #7E6A8E; --g-two-solid: #B48EAD;
+  --g-three: #4A3E48; --g-three-ink: #E4C3D6; --g-three-line: #8A6E83;
+  --g-user: #4A4237; --g-user-ink: #EBCB8B; --g-user-line: #8A7A57; --g-user-solid: #D08770;
+  --heat-hi: #88C0D0; --heat-hi-ink: #2E3440; --heat-mid: #44566A; --heat-lo: #353C4A;
+  --shadow: 0 12px 32px rgba(0,0,0,.4);
+  color-scheme: dark;
+}
+[data-theme="atom"] {   /* Atom One Light palette */
+  --cream: #EAEAEB; --stone: #F0F0F0; --paper: #FAFAFA; --line: #DBDBDC; --line-strong: #C8C8CA;
+  --ink: #383A42; --ink-2: #4F525E; --muted: #696C77; --faint: #A0A1A7;
+  --hover: #F0F0F1; --chip: #E5E5E6; --wire: #C8C8CA; --disabled: #DBDBDC;
+  --accent: #4078F2; --accent-ink: #FFFFFF; --accent-soft: #E3EBFD; --api: #4078F2;
+  --danger-bg: #FCE8E6; --danger-line: #F2B8B1; --danger-ink: #A8301F; --danger-strong: #E45649;
+  --g-one: #E3EBFD; --g-one-ink: #2B5BC4; --g-one-line: #9DB8F7;
+  --g-two: #F4E1F4; --g-two-ink: #8A1F88; --g-two-line: #D59BD4; --g-two-solid: #A626A4;
+  --g-three: #E2F1E1; --g-three-ink: #3B7A3B; --g-three-line: #9FCF9D;
+  --g-user: #F7EBD9; --g-user-ink: #8A5A00; --g-user-line: #E0BD7A; --g-user-solid: #C18401;
+  --heat-hi: #4078F2; --heat-hi-ink: #FFFFFF; --heat-mid: #BFD1FA; --heat-lo: #F0F0F1;
+  --shadow: 0 12px 32px rgba(56,58,66,.16);
+  color-scheme: light;
+}
 :root {
+  /* code areas (editor, terminal, docs) always use Catppuccin Mocha */
+  --code-bg: #1E1E2E; --code-fg: #CDD6F4; --code-num: #6C7086; --code-line: rgba(249, 226, 175, .12);
+  --syn-kw: #CBA6F7; --syn-fn: #89B4FA; --syn-cls: #F9E2AF; --syn-num: #FAB387; --syn-str: #A6E3A1; --syn-punc: #9399B2; --syn-op: #89DCEB; --syn-builtin: #F38BA8; --syn-com: #6C7086;
   --sans: Inter, system-ui, sans-serif;
   --display: 'Space Grotesk', Inter, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
@@ -237,13 +278,13 @@ select.sel { height: 34px; border: 1px solid var(--line-strong); border-radius: 
 .editor { flex: 1; min-height: 220px; display: flex; align-items: flex-start; background: var(--code-bg); color: var(--code-fg); font-family: var(--mono); font-size: 14px; line-height: 24px; overflow: auto; }
 .gutter { flex: none; width: 56px; padding: 14px 0; display: flex; flex-direction: column; user-select: none; }
 .gutter .ln { height: 24px; border: 0; background: transparent; color: var(--code-num); font: inherit; text-align: right; padding: 0 14px 0 0; position: relative; cursor: pointer; }
-.gutter .ln:hover::before, .gutter .ln.bp::before { content: ""; position: absolute; left: 10px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: #E5484D; opacity: .35; }
+.gutter .ln:hover::before, .gutter .ln.bp::before { content: ""; position: absolute; left: 10px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: #F38BA8; opacity: .35; }
 .gutter .ln.bp::before { opacity: 1; }
 .gutter .ln.cur { color: var(--code-fg); font-weight: 600; }
 .code-area { position: relative; flex: 1; min-width: 0; }
 .code-area textarea { position: relative; z-index: 1; display: block; width: 100%; height: 100%; border: 0; outline: none; resize: none; background: transparent; color: inherit; font: inherit; line-height: 24px; padding: 14px 14px 14px 0; white-space: pre; overflow: hidden; tab-size: 4; }
-.line-hl { position: absolute; left: -56px; right: 0; height: 24px; background: var(--code-line); box-shadow: inset 3px 0 0 #F5C451; pointer-events: none; }
-.line-hl.err { background: rgba(229, 72, 77, .18); box-shadow: inset 3px 0 0 #E5484D; }
+.line-hl { position: absolute; left: -56px; right: 0; height: 24px; background: var(--code-line); box-shadow: inset 3px 0 0 #F9E2AF; pointer-events: none; }
+.line-hl.err { background: rgba(229, 72, 77, .18); box-shadow: inset 3px 0 0 #F38BA8; }
 .dock { flex: none; height: 250px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--paper); }
 .dock-tabs { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--cream); }
 .dock-tabs button[role="tab"] { height: 34px; padding: 0 12px; border: 0; background: transparent; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; border-radius: 0; }
@@ -255,9 +296,9 @@ select.sel { height: 34px; border: 1px solid var(--line-strong); border-radius: 
 .dock-body pre.hint { color: var(--muted); }
 .terminal { background: var(--code-bg); color: var(--code-fg); cursor: text; }
 .terminal pre { color: var(--code-fg); margin: 0; }
-.terminal pre.in { color: #F5C451; }
+.terminal pre.in { color: #F9E2AF; }
 .terminal .hint, .terminal code { color: var(--code-num); }
-.terminal .prompt { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 13px; color: #F5C451; }
+.terminal .prompt { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 13px; color: #F9E2AF; }
 .terminal .prompt input { flex: 1; border: 0; outline: none; background: transparent; color: var(--code-fg); font-family: var(--mono); font-size: 13px; height: 24px; }
 .dbg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
 .dbg-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
@@ -265,3 +306,14 @@ select.sel { height: 34px; border: 1px solid var(--line-strong); border-radius: 
 .vars th { text-align: left; font-weight: 500; color: var(--accent); padding: 3px 10px 3px 0; vertical-align: top; white-space: nowrap; }
 .vars td { padding: 3px 0; color: var(--ink); word-break: break-word; }
 .vars tr + tr { border-top: 1px solid var(--line); }
+
+/* ---------- syntax colours (Catppuccin Mocha) ---------- */
+.syn-kw { color: var(--syn-kw); } .syn-fn { color: var(--syn-fn); } .syn-cls { color: var(--syn-cls); } .syn-num { color: var(--syn-num); }
+.syn-str { color: var(--syn-str); } .syn-punc { color: var(--syn-punc); } .syn-op { color: var(--syn-op); } .syn-builtin { color: var(--syn-builtin); }
+.syn-com { color: var(--syn-com); font-style: italic; }
+.code-area .hl { position: absolute; inset: 0; margin: 0; padding: 14px 14px 14px 0; font: inherit; line-height: 24px; white-space: pre; color: var(--code-fg); pointer-events: none; overflow: hidden; }
+.code-area textarea { color: transparent; caret-color: #F5E0DC; }
+.code-area textarea::selection { background: rgba(147, 153, 178, .35); color: transparent; }
+.seg-tabs { display: flex; padding: 3px; border-radius: 999px; background: var(--cream); }
+.seg-tabs button { flex: 1; height: 32px; border-radius: 999px; border: 0; background: transparent; font-size: 13px; color: var(--ink-2); }
+.seg-tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }

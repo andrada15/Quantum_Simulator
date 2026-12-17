@@ -44,10 +44,9 @@ export function AccountMenu() {
       {open && (
         <div className="popover right" role="menu" style={{ width: 250, top: 42 }}>
           <div style={{ padding: '8px 10px 10px', borderBottom: '1px solid var(--line)', marginBottom: 4 }}>
-            {user ? <><div style={{ fontWeight: 600 }}>{user}</div><div className="hint">Signed in · your code can be saved</div></>
-              : <><div style={{ fontWeight: 600 }}>Not signed in</div><div className="hint">Sign in only if you want to save your code.</div></>}
+            <div style={{ fontWeight: 600 }}>{user ?? 'Not signed in'}</div>
           </div>
-          {!user && <button className="menu-plain" role="menuitem" onClick={() => { setOpen(false); openSignIn(); }}>Sign in or create an account</button>}
+          {!user && <button className="menu-plain" role="menuitem" onClick={() => { setOpen(false); openSignIn(); }}>Sign in / Sign up</button>}
           {user && <a className="menu-plain" role="menuitem" href="#code" onClick={() => setOpen(false)} style={{ display: 'flex', alignItems: 'center', textDecoration: 'none', color: 'var(--ink)' }}>My files</a>}
           <button className="menu-plain" role="menuitem" onClick={() => { setOpen(false); openSettings(); }}>Settings</button>
           {user && <button className="menu-plain" role="menuitem" onClick={() => { setOpen(false); signOut(); }}>Sign out</button>}
@@ -71,18 +70,22 @@ function SignInDialog({ reason, onClose, onDone }: { reason?: string; onClose: (
   };
   return (
     <div className="backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <form className="dialog" role="dialog" aria-label={mode === 'in' ? 'Sign in' : 'Create an account'} onSubmit={submit}>
-        <h2>{mode === 'in' ? 'Sign in' : 'Create an account'}</h2>
-        <div className="hint" style={{ fontSize: 13 }}>{reason ?? 'An account is optional. It lets you save your code and open it again later.'}</div>
+      <form className="dialog" role="dialog" aria-label={mode === 'in' ? 'Sign in' : 'Sign up'} onSubmit={submit}>
+        <h2>{mode === 'in' ? 'Sign in' : 'Sign up'}</h2>
+        {reason && <div className="hint" style={{ fontSize: 13 }}>{reason}</div>}
+        <div className="seg-tabs" role="tablist" aria-label="Sign in or sign up">
+          <button type="button" role="tab" aria-selected={mode === 'in'} onClick={() => { setMode('in'); setErr(null); }}>Sign in</button>
+          <button type="button" role="tab" aria-selected={mode === 'up'} onClick={() => { setMode('up'); setErr(null); }}>Sign up</button>
+        </div>
         <label className="field-col">Username<input id="qs-username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} maxLength={32} /></label>
         <label className="field-col">Password<input id="qs-password" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} maxLength={128} />
           {mode === 'up' && <span className="hint">At least 8 characters.</span>}</label>
         {err && <div className="alert" role="alert">{err}</div>}
         <div className="actions" style={{ justifyContent: 'space-between' }}>
-          <button type="button" className="link-btn" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr(null); }}>{mode === 'in' ? 'Create an account instead' : 'I already have an account'}</button>
+          <span />
           <span style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="pill-btn" onClick={onClose}>Cancel</button>
-            <button type="submit" className="run-btn" disabled={busy}>{busy ? '…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
+            <button type="submit" className="run-btn" disabled={busy}>{busy ? '…' : mode === 'in' ? 'Sign in' : 'Sign up'}</button>
           </span>
         </div>
       </form>
