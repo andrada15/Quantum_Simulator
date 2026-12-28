@@ -126,6 +126,15 @@ export async function runPython(code: string, opts: { keep?: boolean } = {}): Pr
   }
 }
 
+export async function evalPython<T>(code: string): Promise<T> {
+  const { py, base } = await loadPython();
+  await new Promise((r) => setTimeout(r, 20));
+  const ns = base.copy();
+  try { return JSON.parse(py.runPython(code, { globals: ns })); }
+  catch (e: any) { throw new Error(String(e?.message ?? e).trim().split('\n').pop()); }
+  finally { ns.destroy?.(); }
+}
+
 export interface DebugEvent { line: number; event: 'line' | 'return' | 'exception'; func: string; vars: Record<string, string>; out: number }
 export interface DebugResult { events: DebugEvent[]; output: string; error: { line: number | null; msg: string } | null; truncated: boolean }
 

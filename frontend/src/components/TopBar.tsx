@@ -1,12 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useDismiss } from '../lib/useDismiss';
-import { AccountMenu } from './Account';
+import Appearance from './Appearance';
 
-const PAGES = [
-  { hash: '#circuit', name: 'Circuit', sub: 'Build a circuit, run it, view it in 3D' },
-  { hash: '#code', name: 'Code', sub: 'Write and run Python with the simulator' },
-  { hash: '#docs', name: 'Docs', sub: 'Every gate, measurement and noise explained' },
-];
+const PAGES = [{ hash: '#circuit', name: 'Circuit' }, { hash: '#code', name: 'Code' }, { hash: '#docs', name: 'Docs' }];
 
 export { useDismiss } from '../lib/useDismiss';
 
@@ -18,8 +14,9 @@ export function Logo() {
   );
 }
 
-export default function TopBar({ page, children, label = true }: { page: string; children?: ReactNode; label?: boolean }) {
+export default function TopBar({ page, children }: { page: string; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [appearance, setAppearance] = useState(false);
   const ref = useDismiss(open, () => setOpen(false));
   const current = PAGES.find((p) => p.name.toLowerCase() === page)?.name ?? '';
   return (
@@ -29,21 +26,21 @@ export default function TopBar({ page, children, label = true }: { page: string;
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" /></svg>
         </button>
         <button className="brand" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Logo /><b>Quantum Simulator</b>{label && current && <span>· {current}</span>}
+          <Logo /><b>Quantum Simulator</b>
         </button>
         {open && (
-          <div className="popover" role="menu" aria-label="Pages" style={{ top: 44, width: 300 }}>
+          <div className="popover" role="menu" aria-label="Pages" style={{ top: 44, width: 220 }}>
             {PAGES.map((p) => (
               <a key={p.hash} role="menuitem" className="menu-item" href={p.hash} aria-current={p.name === current ? 'page' : undefined} onClick={() => setOpen(false)}>
-                <b>{p.name}</b><span>{p.sub}</span>
+                <b>{p.name}</b>
               </a>
             ))}
+            <button role="menuitem" className="menu-item" onClick={() => { setOpen(false); setAppearance(true); }}><b>Appearance</b></button>
           </div>
         )}
       </div>
       {children}
-      {!children && <div className="spacer" />}
-      <AccountMenu />
+      {appearance && <Appearance onClose={() => setAppearance(false)} />}
     </header>
   );
 }

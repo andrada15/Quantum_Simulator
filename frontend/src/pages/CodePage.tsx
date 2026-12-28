@@ -1,17 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import TopBar from '../components/TopBar';
-import { useAuth } from '../components/Account';
 import { API, EXAMPLES } from '../data/examples';
-import { api, type FileInfo } from '../lib/api';
 import { debugPython, loadPython, runPython, runTerminal, type DebugResult } from '../lib/python';
-import { useDismiss } from '../lib/useDismiss';
 import { highlight } from '../lib/highlight';
 
 const LINE_H = 24;   // must match .editor line-height
 type Tab = 'output' | 'terminal' | 'debugger';
 
 export default function CodePage() {
-  const { user, openSignIn } = useAuth();
   const [code, setCode] = useState(EXAMPLES[0].code);
   const [fileName, setFileName] = useState('main.py');
   const [picked, setPicked] = useState(0);
@@ -75,7 +71,7 @@ export default function CodePage() {
     if (e.key === 'ArrowDown' && histPos >= 0) { e.preventDefault(); const p = histPos + 1; if (p >= hist.length) { setHistPos(-1); setTermLine(''); } else { setHistPos(p); setTermLine(hist[p]); } }
   };
 
-  // ----- files: open from the computer, download, save to the account -----
+  // ----- files: open from the computer, download -----
   const fileRef = useRef<HTMLInputElement>(null);
   const openLocal = async (f: File) => {
     if (f.size > 1_000_000) { setNote('That file is larger than 1 MB.'); return; }
@@ -85,28 +81,11 @@ export default function CodePage() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/x-python' }));
     a.download = fileName || 'main.py'; a.click(); URL.revokeObjectURL(a.href);
   };
-  const save = async () => {
-    if (!user) { openSignIn('Sign in to save this code to your account. You can also download it without an account.'); return; }
-    try { await api.saveFile(fileName, code); setNote('Saved ' + fileName + ' to your account.'); refreshFiles(); }
-    catch (e: any) { setNote(e.message); }
-  };
-
-  const [filesOpen, setFilesOpen] = useState(false);
-  const [files, setFiles] = useState<FileInfo[] | null>(null);
-  const closeFiles = useCallback(() => setFilesOpen(false), []);
-  const filesRef = useDismiss(filesOpen, closeFiles);
-  const refreshFiles = () => { if (user) api.files().then(setFiles, (e) => setNote(e.message)); };
-  useEffect(() => { if (user) refreshFiles(); else setFiles(null); }, [user]);
-  const openRemote = async (name: string) => {
-    try { const f = await api.readFile(name); setCode(f.content); setFileName(f.name); setDbg(null); setOut(null); setFilesOpen(false); setNote('Opened ' + name + '.'); }
-    catch (e: any) { setNote(e.message); }
-  };
-  const removeRemote = async (name: string) => { try { await api.deleteFile(name); refreshFiles(); } catch (e: any) { setNote(e.message); } };
 
   // ----- editor keys: Ctrl/Cmd + Enter runs, F5 debugs, F10 steps, Tab indents -----
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); download(); }
     if (e.key === 'Tab') {
       e.preventDefault(); const t = e.currentTarget, s = t.selectionStart, en = t.selectionEnd;
       setCode(code.slice(0, s) + '    ' + code.slice(en)); requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = s + 4; });
@@ -126,31 +105,14 @@ export default function CodePage() {
 
   return (
     <div className="app">
-      <TopBar page="code" label={false} />
+      <TopBar page="code" />
       <div className="body">
         <section className="editor-wrap" aria-label="Editor">
           <div className="editor-head">
             <input className="file-name" value={fileName} onChange={(e) => setFileName(e.target.value)} aria-label="File name" spellCheck={false} />
             <button className="pill-btn" onClick={() => fileRef.current?.click()} title="Open a .py file from your computer">Open…</button>
             <input ref={fileRef} type="file" accept=".py,.txt,text/x-python,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openLocal(f); e.target.value = ''; }} />
-            <button className="pill-btn" onClick={save} title="Save to your account (Ctrl + S)">Save</button>
             <button className="pill-btn" onClick={download} title="Download to your computer">Download</button>
-            {user && (
-              <div className="pop-wrap" ref={filesRef}>
-                <button className="pill-btn" aria-expanded={filesOpen} onClick={() => { setFilesOpen(!filesOpen); refreshFiles(); }}>My files</button>
-                {filesOpen && (
-                  <div className="popover" role="menu" style={{ width: 300 }}>
-                    {!files?.length && <div className="hint" style={{ padding: 10 }}>No saved files yet. Press Save to keep this one.</div>}
-                    {files?.map((f) => (
-                      <div key={f.name} className="pop-row">
-                        <button onClick={() => openRemote(f.name)}><span className="two-line"><b className="mono" style={{ fontSize: 13 }}>{f.name}</b><span>{new Date(f.updated_at).toLocaleString()}</span></span></button>
-                        <button className="info" aria-label={'Delete ' + f.name} title="Delete" onClick={() => removeRemote(f.name)} style={{ fontStyle: 'normal', fontFamily: 'inherit' }}>×</button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
             {note && <span className="hint" role="status">{note}</span>}
             <div className="spacer" />
             <button className="pill-btn" aria-expanded={panel} onClick={() => setPanel(!panel)}>Examples &amp; functions</button>

@@ -109,8 +109,7 @@ export function measurePython(id: string, p: Record<string, string>) {
 
 export const MARK = '@@RESULT@@';
 
-/** Whole program for one Run: build the circuit through import_circuit, read the state, measure. */
-export function runProgram(o: { json: object; noise: string; measure: string; noisy: boolean; shots: number }) {
+export function circuitPython(o: { json: object; noise: string }) {
   return `import json
 
 def _make_noise():
@@ -120,7 +119,12 @@ with open('circuit.json', 'w') as _f:
     json.dump(json.loads(${JSON.stringify(JSON.stringify(o.json))}), _f)
 s = State(${(o.json as any).n_qubits}, _make_noise())
 s.import_circuit('circuit.json')
-_pre = s.state.copy()
+`;
+}
+
+/** Whole program for one Run: build the circuit through import_circuit, read the state, measure. */
+export function runProgram(o: { json: object; noise: string; measure: string; noisy: boolean; shots: number }) {
+  return circuitPython(o) + `_pre = s.state.copy()
 if ${o.noisy ? 'True' : 'False'}:
     _rho = s.compute_density_matrix(shots=${o.shots})
 else:
@@ -136,10 +140,22 @@ print(${JSON.stringify(MARK)} + json.dumps({
     'result': _plain(_res),
     'state_re': [round(float(v), 4) for v in _pre.real], 'state_im': [round(float(v), 4) for v in _pre.imag],
     'probs': [round(float(v), 4) for v in np.real(np.diag(_rho))],
-    'rho_abs': [[round(float(v), 3) for v in row] for row in np.abs(_rho)] if len(_pre) <= 8 else None,
-    'purity': round(float(s.purity(_rho)), 4),
+    'rho': {'re': np.real(_rho).tolist(), 'im': np.imag(_rho).tolist()},
 }))
 `;
 }
 
 export function measureById(id: string) { return MEASURES.find((m) => m.id === id)!; }
+
+const preset = (id: string, name: string, nq: number, gates: [string, number, number][]) => ({
+  id, name, nq, place: (): Placed[] => gates.map(([gate, q, col]) => ({ uid: newUid(), gate, q, col, span: gateDef(gate).span })),
+});
+export const PRESETS = [
+  preset('product', 'Product state', 2, [['H', 0, 0]]),
+  preset('bell', 'Bell pair', 2, [['H', 0, 0], ['CNOT', 0, 1]]),
+  preset('ghz', 'GHZ', 3, [['H', 0, 0], ['CNOT', 0, 1], ['CNOT', 1, 2]]),
+];
+const same = (nq: number, init: number[], gates: Placed[]) => JSON.stringify(toJSON(nq, init, gates));
+export function presetOf(nq: number, init: number[], gates: Placed[]) {
+  return PRESETS.find((p) => p.nq === nq && same(p.nq, Array(p.nq).fill(0), p.place()) === same(nq, init, gates));
+}

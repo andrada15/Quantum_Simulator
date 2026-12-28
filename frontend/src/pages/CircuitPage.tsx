@@ -1,23 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import TopBar, { useDismiss } from '../components/TopBar';
-import { ARCHS, CHANNELS, GATES, GATE_GROUPS, MEASURES, OUTPUTS, type ArchId, type ChanId, type OutId } from '../data/model';
-import { KNOWN, MARK, fits, fromJSON, gateDef, measurePython, newUid, noisePython, occupied, runProgram, toJSON, type Matrix, type Placed } from '../lib/circuit';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Results, { type RunData } from '../components/Results';
+import TopBar from '../components/TopBar';
+import { ARCHS, CHANNELS, GATES, GATE_GROUPS, MEASURES, OUTPUT_GROUPS, type ArchId, type ChanId, type OutId } from '../data/model';
+import { KNOWN, MARK, PRESETS, fits, fromJSON, gateDef, measurePython, newUid, noisePython, occupied, presetOf, runProgram, toJSON, type Matrix, type Placed } from '../lib/circuit';
 import { loadPython, runPython } from '../lib/python';
+import { useDismiss } from '../lib/useDismiss';
 
 const COL_W = 72, ROW_H = 64, LEFT = 84, COLS = 6, TILE = 46;   // COLS: minimum time steps shown; the sheet grows as you add gates
 const docHref = (name: string) => '#docs/' + encodeURIComponent(name);
 
 type Drag = { type: 'new'; gate: string } | { type: 'move'; uid: string } | null;
-interface Results { result: unknown; state_re: number[]; state_im: number[]; probs: number[]; rho_abs: number[][] | null; purity: number }
+
+const NOISY_SHOTS = 400;
 
 export default function CircuitPage() {
   // ----- circuit -----
-  const [nq, setNq] = useState(3);
-  const [init, setInit] = useState<number[]>([0, 0, 0]);
-  const [gates, setGates] = useState<Placed[]>([
-    { uid: newUid(), gate: 'H', q: 0, col: 0, span: 1 },
-    { uid: newUid(), gate: 'CNOT', q: 0, col: 1, span: 2 },
-  ]);
+  const [nq, setNq] = useState(2);
+  const [init, setInit] = useState<number[]>([0, 0]);
+  const [gates, setGates] = useState<Placed[]>(PRESETS[1].place);
+  const drawn = useRef<{ nq: number; init: number[]; gates: Placed[] }>({ nq: 2, init: [0, 0], gates: [] });
   const [selected, setSelected] = useState<string | null>(null);
   const [hint, setHint] = useState<{ q: number; col: number; span: number } | null>(null);
   const drag = useRef<Drag>(null);
@@ -29,14 +30,20 @@ export default function CircuitPage() {
   const [chanOn, setChanOn] = useState<Partial<Record<ChanId, boolean>>>(ARCHS[1].on);
   const [measId, setMeasId] = useState('proj');
   const [params, setParams] = useState<Record<string, Record<string, string>>>(() => Object.fromEntries(MEASURES.map((m) => [m.id, Object.fromEntries(m.params.map((p) => [p.key, p.value]))])));
-  const [outOn, setOutOn] = useState<Record<OutId, boolean>>({ view3d: true, state: false, probs: true, amps: false, density: false, purity: true });
-  const [pop, setPop] = useState<'' | 'arch' | 'meas' | 'out' | 'io'>('');
+  const [outOn, setOutOn] = useState<Record<OutId, boolean>>({ state: false, probs: true, amps: false, bloch: true, density: true, cov: false, purity: true, entropy: false, tomo: false, accuracy: true, view3d: true });
+  const [picked, setPicked] = useState<number[]>([0, 1]);
+  const [shots, setShots] = useState(1000);
+  const [plotting, setPlotting] = useState(false);
+  const [pop, setPop] = useState<'' | 'circuit' | 'arch' | 'meas' | 'io'>('');
   const [open, setOpen] = useState<'gates' | 'noise' | ''>('gates');
 
   // ----- run -----
   const [running, setRunning] = useState(false);
   const [pyStatus, setPyStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [results, setResults] = useState<Results | null>(null);
+  const [results, setData] = useState<RunData | null>(null);
+  const [measured, setMeasured] = useState<string | null>(null);
+  const version = useRef(0);
+  const setResults = (r: RunData | null) => { version.current++; setData(r); setMeasured(null); };
   const [runError, setRunError] = useState<string | null>(null);
 
   const archDef = ARCHS.find((a) => a.id === arch)!;
@@ -49,6 +56,11 @@ export default function CircuitPage() {
 
   const closePop = useCallback(() => setPop(''), []);
   const popRef = useDismiss(pop !== '', closePop);
+
+  const preset = presetOf(nq, init, gates);
+  const load = (n: number, i: number[], g: Placed[]) => { setNq(n); setInit(i); setGates(g); setSelected(null); setResults(null); setRunError(null); setPop(''); };
+  const pickPreset = (p: (typeof PRESETS)[number]) => { if (!preset) drawn.current = { nq, init, gates }; load(p.nq, Array(p.nq).fill(0), p.place()); };
+  const pickOwn = () => { if (preset) load(drawn.current.nq, drawn.current.init, drawn.current.gates); else setPop(''); };
 
   // ----- qubit count: gates that would no longer fit are removed -----
   const changeNq = (n: number) => {
@@ -88,16 +100,23 @@ export default function CircuitPage() {
 
   // ----- run -----
   const run = async () => {
-    setRunning(true); setRunError(null);
+    setRunning(true); setRunError(null); setResults(null);
+    const id = version.current;
     try {
       const json = toJSON(nq, init, gates);
       const noisy = arch !== 'ideal';
-      const code = runProgram({ json, noise: noisePython(arch, chanOn), measure: measurePython(measId, params[measId]), noisy, shots: noisy ? 400 : 0 });
+      const code = runProgram({ json, noise: noisePython(arch, chanOn), measure: measurePython(measId, params[measId]), noisy, shots: noisy ? NOISY_SHOTS : 0 });
       const { out, error } = await runPython(code);
-      if (error) { setRunError(error); setResults(null); }
-      else { const line = out.split('\n').find((l) => l.startsWith(MARK)); setResults(line ? JSON.parse(line.slice(MARK.length)) : null); }
+      if (version.current === id) {
+        const line = out.split('\n').find((l) => l.startsWith(MARK));
+        if (error) setRunError(error);
+        else if (line) {
+          const r = JSON.parse(line.slice(MARK.length));
+          setData({ rho: r.rho, state: { re: r.state_re, im: r.state_im }, probs: r.probs }); setMeasured(formatResult(r.result));
+        }
+      }
       setPyStatus('ready');
-    } catch (e: any) { setRunError(String(e?.message ?? e)); setPyStatus('error'); }
+    } catch (e: any) { if (version.current === id) setRunError(String(e?.message ?? e)); setPyStatus('error'); }
     setRunning(false);
   };
 
@@ -108,37 +127,42 @@ export default function CircuitPage() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'circuit.json'; a.click(); URL.revokeObjectURL(a.href); setPop('');
   };
   const importJSON = async (f: File) => {
-    try { const c = fromJSON(JSON.parse(await f.text())); setNq(c.nq); setInit(c.init); setGates(c.gates); setResults(null); setRunError(null); }
+    try { const c = fromJSON(JSON.parse(await f.text())); load(c.nq, c.init, c.gates); }
     catch (e: any) { setRunError('Could not import: ' + (e?.message ?? e)); }
     setPop('');
   };
 
-  const outNames = OUTPUTS.filter((o) => outOn[o.id]).map((o) => o.short);
-  const stripH = nq <= 2 ? 120 : nq === 3 ? 108 : nq === 4 ? 96 : 84;
-  const nqRes = results ? Math.log2(results.probs.length) : 0;
-
   return (
     <div className="app">
       <TopBar page="circuit">
-        <div className="vsep" />
-        <div className="stepper">
-          <span className="tiny-label">QUBITS</span>
-          <button aria-label="Remove qubit" onClick={() => changeNq(nq - 1)} disabled={nq <= 1}>−</button>
-          <span className="val">{nq}</span>
-          <button aria-label="Add qubit" onClick={() => changeNq(nq + 1)} disabled={nq >= 6}>+</button>
-        </div>
-        <div className="vsep" />
-        <div ref={popRef} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div ref={popRef} style={{ display: 'contents' }}>
+          <div className="pop-wrap">
+            <button className="pick" aria-haspopup="true" aria-expanded={pop === 'circuit'} onClick={() => setPop(pop === 'circuit' ? '' : 'circuit')}>
+              <span>Circuit:</span><b>{preset?.name ?? 'Draw my own'}</b><Chevron />
+            </button>
+            {pop === 'circuit' && (
+              <div className="popover" role="dialog" aria-label="Choose a circuit" style={{ width: 220 }}>
+                <div className={'pop-row' + (preset ? '' : ' on')}><button onClick={pickOwn}><b>Draw my own</b></button></div>
+                {PRESETS.map((p) => <div key={p.id} className={'pop-row' + (p.id === preset?.id ? ' on' : '')}><button onClick={() => pickPreset(p)}><b>{p.name}</b></button></div>)}
+              </div>
+            )}
+          </div>
+          <div className="stepper">
+            <span>Qubits</span>
+            <button aria-label="Remove qubit" onClick={() => changeNq(nq - 1)} disabled={nq <= 1}>−</button>
+            <span className="val">{nq}</span>
+            <button aria-label="Add qubit" onClick={() => changeNq(nq + 1)} disabled={nq >= 6}>+</button>
+          </div>
           <div className="pop-wrap">
             <button className="pick" aria-haspopup="true" aria-expanded={pop === 'arch'} onClick={() => setPop(pop === 'arch' ? '' : 'arch')}>
-              <span className="tiny-label">ARCH</span><b>{archDef.name}</b><Chevron />
+              <span>Architecture:</span><b>{archDef.name}</b><Chevron />
             </button>
             {pop === 'arch' && (
               <div className="popover" role="dialog" aria-label="Choose an architecture">
                 {ARCHS.map((a) => (
                   <div key={a.id} className={'pop-row' + (a.id === arch ? ' on' : '')}>
                     <button onClick={() => { setArch(a.id); setChanOn({ ...a.on }); setPop(''); setResults(null); }}>
-                      <span className="two-line"><b>{a.name}</b><span>{a.sub}</span></span>
+                      <b>{a.name}</b>
                     </button>
                     <a className="info" href={docHref(a.doc)} aria-label={'About ' + a.name + ' in the docs'}>i</a>
                   </div>
@@ -148,69 +172,53 @@ export default function CircuitPage() {
           </div>
           <div className="pop-wrap">
             <button className="pick" aria-haspopup="true" aria-expanded={pop === 'meas'} onClick={() => setPop(pop === 'meas' ? '' : 'meas')}>
-              <span className="tiny-label">MEAS</span><b>{meas.name}</b><Chevron />
+              <span>Measurement:</span><b>{meas.name}</b><Chevron />
             </button>
             {pop === 'meas' && (
               <div className="popover" role="dialog" aria-label="Choose a measurement">
                 {MEASURES.map((m) => (
                   <div key={m.id} className={'pop-row' + (m.id === measId ? ' on' : '')}>
-                    <button onClick={() => { setMeasId(m.id); setResults(null); }}><span className={'radio' + (m.id === measId ? ' on' : '')} />{m.name}</button>
+                    <button onClick={() => { setMeasId(m.id); setMeasured(null); }}><span className={'radio' + (m.id === measId ? ' on' : '')} />{m.name}</button>
                     <a className="info" href={docHref(m.doc)} aria-label={'About ' + m.name + ' in the docs'}>i</a>
                   </div>
                 ))}
-                <div className="params">
-                  <code style={{ fontSize: 12, color: 'var(--accent)' }}>{meas.fn}</code>
+                {meas.params.length > 0 && <div className="params">
                   {meas.params.map((p) => (
                     <label key={p.key}>{p.label}
                       <input value={params[measId][p.key]} onChange={(e) => setParams({ ...params, [measId]: { ...params[measId], [p.key]: e.target.value } })} />
                     </label>
                   ))}
-                </div>
+                </div>}
               </div>
             )}
           </div>
-          <div className="pop-wrap">
-            <button className="pick" aria-haspopup="true" aria-expanded={pop === 'out'} onClick={() => setPop(pop === 'out' ? '' : 'out')}>
-              <span className="tiny-label">OUT</span><b>{outNames.length ? outNames.slice(0, 2).join(', ') + (outNames.length > 2 ? ' +' + (outNames.length - 2) : '') : 'None'}</b><Chevron />
-            </button>
-            {pop === 'out' && (
-              <div className="popover" role="dialog" aria-label="Choose outputs">
-                {OUTPUTS.map((o) => (
-                  <div key={o.id} className="pop-row">
-                    <label className="check-row">
-                      <input type="checkbox" checked={outOn[o.id]} onChange={() => setOutOn({ ...outOn, [o.id]: !outOn[o.id] })} />
-                      <span className="two-line"><b style={{ fontWeight: 500 }}>{o.name}</b><code style={{ fontSize: 11, color: 'var(--muted)' }}>{o.fn}</code></span>
-                    </label>
-                    <a className="info" href={docHref(o.doc)} aria-label={'About ' + o.name + ' in the docs'}>i</a>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="spacer" />
           <div className="pop-wrap">
             <button className="round-btn" aria-label="Import or export the circuit" title="Import / Export" aria-expanded={pop === 'io'} onClick={() => setPop(pop === 'io' ? '' : 'io')}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M5 2v9M2.5 8.5L5 11l2.5-2.5M11 14V5M8.5 7.5L11 5l2.5 2.5" /></svg>
             </button>
             {pop === 'io' && (
-              <div className="popover right" role="menu" style={{ width: 210 }}>
-                <button className="menu-plain" role="menuitem" onClick={() => fileRef.current?.click()}>Import circuit (JSON)</button>
-                <button className="menu-plain" role="menuitem" onClick={exportJSON}>Export circuit (JSON)</button>
+              <div className="popover" role="menu" style={{ width: 160 }}>
+                <button className="menu-plain" role="menuitem" onClick={() => fileRef.current?.click()}>Import</button>
+                <button className="menu-plain" role="menuitem" onClick={exportJSON}>Export</button>
               </div>
             )}
             <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJSON(e.target.files[0])} />
           </div>
         </div>
-        <div className="spacer" />
-        <button className="run-btn" onClick={run} disabled={running || noiseErrors.length > 0} title={noiseErrors.length ? 'Fix the noise error first' : ''}>
+        <div className="bar-end">
+        <button className="run-btn" onClick={run} disabled={running || noiseErrors.length > 0} title={noiseErrors[0]}>
           <svg width="12" height="12" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3 2l9 5-9 5z" /></svg>{running ? 'Running…' : 'Run'}
         </button>
+        <button className="plot-btn" aria-expanded={plotting} onClick={() => setPlotting(!plotting)}>
+          <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M3 15V9M9 15V3M15 15V7" /></svg>Plotting
+        </button>
+        </div>
       </TopBar>
 
       <div className="body">
         {/* ---------- left panel ---------- */}
         <aside className="side" aria-label="Building blocks">
-          <Acc id="gates" open={open} setOpen={setOpen} title="Gates" summary={`${GATES.length} gates · drag onto the circuit`}>
+          <Acc id="gates" open={open} setOpen={setOpen} title="Gates">
             {GATE_GROUPS.map((g) => (
               <div key={g.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div className="group-title">{g.title}</div>
@@ -224,9 +232,8 @@ export default function CircuitPage() {
               </div>
             ))}
           </Acc>
-          <Acc id="noise" open={open} setOpen={setOpen} title="Noise"
-            summary={arch === 'ideal' ? 'None' : `${archDef.name} · ${CHANNELS.filter((c) => chanOn[c.id]).length} channels${noiseErrors.length ? ' · error' : ''}`} error={noiseErrors.length > 0}>
-            {arch === 'ideal' ? <div className="note">The ideal simulator has no noise.</div> : (
+          <Acc id="noise" open={open} setOpen={setOpen} title="Noise" error={noiseErrors.length > 0}>
+            {arch !== 'ideal' && (
               <>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                   {CHANNELS.map((c) => {
@@ -243,7 +250,7 @@ export default function CircuitPage() {
                     );
                   })}
                 </div>
-                {noiseErrors.map(([t, b]) => <div key={t} className="alert" role="alert"><strong style={{ display: 'block' }}>{t}</strong>{b}</div>)}
+                {noiseErrors.map((e) => <div key={e} className="alert" role="alert">{e}</div>)}
               </>
             )}
           </Acc>
@@ -252,7 +259,7 @@ export default function CircuitPage() {
         {/* ---------- circuit sheet ---------- */}
         <main className="main-col">
           <section className="sheet" aria-label="Circuit" onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
-            <div ref={gridRef} className="grid" style={{ height: nq * ROW_H, width: LEFT + usedCols * COL_W + 130 }}
+            <div ref={gridRef} className="grid" style={{ height: nq * ROW_H, width: LEFT + usedCols * COL_W + 118 }}
               onDragOver={onDragOver} onDrop={onDrop} onDragLeave={(e) => { if (!gridRef.current!.contains(e.relatedTarget as Node)) setHint(null); }}>
               {Array.from({ length: nq }, (_, i) => (
                 <div key={i} className="wire-row" style={{ top: i * ROW_H }}>
@@ -267,68 +274,46 @@ export default function CircuitPage() {
                 onDragEnd={() => { drag.current = null; setHint(null); }} />)}
               <a className="meas-block" href={docHref(meas.doc)} title="About this measurement"
                 style={{ left: LEFT + usedCols * COL_W + 8, top: 6, width: 110, height: nq * ROW_H - 12, textDecoration: 'none' }}>
-                <svg width="26" height="18" viewBox="0 0 28 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 17a11 11 0 0 1 22 0" /><path d="M14 17l6-9" /></svg>
-                {meas.name}
+                {nq > 1 && <svg width="26" height="18" viewBox="0 0 28 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 17a11 11 0 0 1 22 0" /><path d="M14 17l6-9" /></svg>}
+                <span>{meas.name}</span>
+                <span className="measured" aria-live="polite">{measured}</span>
               </a>
             </div>
 
-            {(results || runError || running || pyStatus === 'loading') && (
-              <div className="results">
-                {running && <div className="loading">{pyStatus === 'ready' ? 'Running…' : 'Starting Python in your browser… the first run takes a few seconds.'}</div>}
-                {!running && runError && <div style={{ flex: 1 }}><div className="k">Error</div><pre className="mono-box" style={{ background: 'var(--danger-bg)', color: 'var(--danger-ink)' }}>{runError}</pre></div>}
-                {!running && !results && !runError && pyStatus === 'loading' && <div className="loading">Starting Python in your browser…</div>}
-                {!running && results && (
-                  <>
-                    <div style={{ flex: '1 1 200px' }}>
-                      <div className="k">{meas.name} · {archDef.name}</div>
-                      <div className="big">{formatResult(results.result)}</div>
-                    </div>
-                    {outOn.purity && <div style={{ flex: '0 1 180px' }}><div className="k">Purity Tr(ρ²){arch !== 'ideal' ? ' · 400 shots' : ''}</div><div className="big">{results.purity.toFixed(3)}</div></div>}
-                    {outOn.probs && (nqRes <= 4 ? (
-                      <div style={{ flex: '2 1 340px' }}>
-                        <div className="k">Probabilities before measuring</div>
-                        <div className="bars">{results.probs.map((p, i) => <div key={i}><span>{p.toFixed(2)}</span><i style={{ height: Math.max(2, p * 80) }} /></div>)}</div>
-                        <div className="bar-labels">{results.probs.map((_, i) => <span key={i}>{i.toString(2).padStart(nqRes, '0')}</span>)}</div>
-                      </div>) : <div><div className="k">Probabilities</div><div className="loading">Too many states to chart; see the state vector.</div></div>)}
-                    {outOn.amps && nqRes <= 4 && (
-                      <div style={{ flex: '2 1 340px' }}>
-                        <div className="k">Amplitudes · <span style={{ color: 'var(--accent)' }}>real</span> / <span style={{ color: 'var(--g-user-solid)' }}>imaginary</span></div>
-                        <div className="bars" style={{ alignItems: 'center', borderBottom: 0 }}>{results.state_re.map((re, i) => (
-                          <div key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, justifyContent: 'center' }}>
-                            <i style={{ width: 8, height: Math.abs(re) * 50 + 1, transform: `translateY(${re < 0 ? 25 * Math.abs(re) : -25 * Math.abs(re)}px)` }} />
-                            <i style={{ width: 8, height: Math.abs(results.state_im[i]) * 50 + 1, background: 'var(--g-user-solid)', transform: `translateY(${results.state_im[i] < 0 ? 25 * Math.abs(results.state_im[i]) : -25 * Math.abs(results.state_im[i])}px)` }} />
-                          </div>))}</div>
-                        <div className="bar-labels">{results.state_re.map((_, i) => <span key={i}>{i.toString(2).padStart(nqRes, '0')}</span>)}</div>
-                      </div>)}
-                    {outOn.state && (
-                      <div style={{ flex: '1 1 260px' }}>
-                        <div className="k">State vector before measuring</div>
-                        <div className="state-list">{results.state_re.map((re, i) => ({ i, re, im: results.state_im[i] })).filter((a) => Math.abs(a.re) + Math.abs(a.im) > 1e-3)
-                          .map((a) => <div key={a.i}>{fmtC(a.re, a.im)} |{a.i.toString(2).padStart(nqRes, '0')}⟩</div>)}</div>
-                      </div>)}
-                    {outOn.density && (results.rho_abs ? (
-                      <div style={{ flex: '1 1 260px' }}>
-                        <div className="k">Density matrix |ρ|</div>
-                        <div className="heat" style={{ gridTemplateColumns: `repeat(${results.rho_abs.length}, minmax(26px, 1fr))` }}>
-                          {results.rho_abs.flatMap((row, i) => row.map((v, j) => <span key={i + '-' + j} style={{ background: v > 0.25 ? 'var(--heat-hi)' : v > 0.01 ? 'var(--heat-mid)' : 'var(--heat-lo)', color: v > 0.25 ? 'var(--heat-hi-ink)' : 'var(--ink-2)' }}>{v.toFixed(2)}</span>))}
-                        </div>
-                      </div>) : <div><div className="k">Density matrix</div><div className="loading">Shown up to 3 qubits.</div></div>)}
-                  </>
-                )}
-              </div>
-            )}
+          </section>
+          <section className="results" aria-label="Results">
+            {running && <div className="loading">{pyStatus === 'ready' ? 'Running…' : 'Starting Python…'}</div>}
+            {!running && runError && <pre className="mono-box error-box" role="alert">{runError}</pre>}
+            {results && <Results data={results} out={outOn} nq={Math.log2(results.probs.length)} picked={picked} onPick={setPicked} shots={shots} onShots={setShots} />}
           </section>
 
           {outOn.view3d && (
-            <section className="strip" style={{ height: stripH }} aria-label="3D view">
+            <section className="strip" aria-label="3D view">
               <img src={import.meta.env.BASE_URL + 'transmon-cnot.jpg'} alt="Preview of the 3D view: the transmon chip during a CNOT gate" />
-              <b>3D view · {archDef.name}{arch !== 'transmon' && <span style={{ fontWeight: 400, color: 'var(--muted)' }}> · coming next</span>}</b>
+              <b>{archDef.name}</b>
               <a className="dark-btn" href="#3d" aria-disabled={arch !== 'transmon'}>
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 1.5l6 3.2v6.6L8 14.5 2 11.3V4.7z" /><path d="M2 4.7l6 3.2 6-3.2M8 7.9v6.6" /></svg>View in 3D
               </a>
             </section>
           )}
         </main>
+
+        {plotting && (
+          <aside className="plot-panel" aria-label="Plotting">
+            <div className="plot-head"><h2>Plotting</h2><button className="round-btn" aria-label="Hide plotting" onClick={() => setPlotting(false)}>×</button></div>
+            {OUTPUT_GROUPS.map((g) => (
+              <div key={g.title}>
+                <h3>{g.title}</h3>
+                {g.items.map((o) => (
+                  <div key={o.id} className="pop-row">
+                    <label className="check-row"><input type="checkbox" checked={outOn[o.id]} onChange={() => setOutOn({ ...outOn, [o.id]: !outOn[o.id] })} />{o.name}</label>
+                    <a className="info" href={docHref(o.doc)} aria-label={'About ' + o.name + ' in the docs'}>i</a>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </aside>
+        )}
       </div>
 
       {dialog && <GateDialog kind={dialog.kind} nq={nq} q={dialog.q} onCancel={() => setDialog(null)} onPlace={(p) => {
@@ -343,12 +328,12 @@ export default function CircuitPage() {
 
 function Chevron() { return <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>; }
 
-function Acc({ id, open, setOpen, title, summary, error, children }: { id: 'gates' | 'noise'; open: string; setOpen: (v: any) => void; title: string; summary: string; error?: boolean; children: React.ReactNode }) {
+function Acc({ id, open, setOpen, title, error, children }: { id: 'gates' | 'noise'; open: string; setOpen: (v: any) => void; title: string; error?: boolean; children: React.ReactNode }) {
   const isOpen = open === id;
   return (
     <div className="acc">
       <button aria-expanded={isOpen} onClick={() => setOpen(isOpen ? '' : id)}>
-        <span className="t"><b>{title}</b><span className={error ? 'err' : ''}>{summary}</span></span>
+        <span className="t"><b>{title}</b>{error && <span className="err">Error</span>}</span>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" style={{ transform: isOpen ? 'rotate(180deg)' : undefined }}><path d="M4 6l4 4 4-4" /></svg>
       </button>
       {isOpen && <div className="acc-body">{children}</div>}
@@ -368,7 +353,7 @@ function GateView({ g, selected, onSelect, onRemove, onDragStart, onDragEnd }: {
   // symbol drawings for the classic two-qubit gates, a tile for the rest
   const symbol = (kind: 'dot' | 'plus' | 'swap', q: number) => kind === 'dot'
     ? <span key={kind + q} className="ctrl-dot" style={{ left: cx - 7, top: rowC(q) - 7 }} />
-    : kind === 'plus' ? <span key={kind + q} className="oplus" style={{ left: cx - 15, top: rowC(q) - 15 }}>+</span>
+    : kind === 'plus' ? <span key={kind + q} className="oplus" style={{ left: cx - 15, top: rowC(q) - 15 }}><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" /></svg></span>
       : <span key={kind + q} style={{ position: 'absolute', left: cx - 9, top: rowC(q) - 13, fontSize: 22, color: 'var(--g-two-solid)', lineHeight: 1 }}>×</span>;
   const symbols: Record<string, [string, number][]> = { CNOT: [['dot', g.q], ['plus', g.q + 1]], CNOT10: [['plus', g.q], ['dot', g.q + 1]], CZ: [['dot', g.q], ['dot', g.q + 1]], SWAP: [['swap', g.q], ['swap', g.q + 1]] };
 
@@ -443,12 +428,8 @@ function GateDialog({ kind, nq, q, onCancel, onPlace }: { kind: 'CUSTOM' | 'CU';
   );
 }
 
-function fmtC(re: number, im: number) {
-  const r = Math.abs(re) > 1e-3 ? re.toFixed(3) : '', i = Math.abs(im) > 1e-3 ? (im < 0 ? '−' : r ? '+' : '') + Math.abs(im).toFixed(3) + 'i' : '';
-  return (r && i ? '(' + r + i + ')' : r || i || '0');
-}
 function formatResult(r: unknown): string {
-  if (Array.isArray(r) && r.length === 2 && Array.isArray(r[0]) && Array.isArray(r[1])) return `${(r[0] as number[]).length} results · P(1) → ${(r[1] as number[])[(r[1] as number[]).length - 1]}`;
+  if (Array.isArray(r) && r.length === 2 && Array.isArray(r[0]) && Array.isArray(r[1])) return `P(1) = ${Number((r[1] as number[])[(r[1] as number[]).length - 1]).toFixed(2)}`;
   if (Array.isArray(r)) return '[' + r.join(', ') + ']';
   return String(r);
 }

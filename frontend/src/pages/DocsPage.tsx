@@ -13,7 +13,7 @@ export default function DocsPage({ topic }: { topic: string }) {
 
   return (
     <div className="app">
-      <TopBar page="docs" label={false} />
+      <TopBar page="docs" />
       <div className="body">
         <aside className="doc-side" aria-label="Topics">
           <input type="search" aria-label="Search the docs" placeholder="Search: purity, Bell, T1…" value={query} onChange={(e) => setQuery(e.target.value)} />
