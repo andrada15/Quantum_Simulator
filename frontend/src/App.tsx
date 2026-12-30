@@ -4,10 +4,12 @@ import CodePage from './pages/CodePage';
 import DocsPage from './pages/DocsPage';
 const View3DPage = lazy(() => import('./pages/View3DPage'));   // three.js loads only when you open the 3D view
 
+const PAGES = ['circuit', 'code', 'docs', '3d'];
+
 /** Pages live in the URL hash: #circuit, #code, #docs/<topic>, #3d. */
 function readHash() {
   const [page, ...rest] = window.location.hash.slice(1).split('/');
-  return { page: page || 'circuit', arg: decodeURIComponent(rest.join('/')) };
+  return { page: PAGES.includes(page) ? page : 'circuit', arg: decodeURIComponent(rest.join('/')) };
 }
 
 export default function App() {

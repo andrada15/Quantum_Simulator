@@ -1,23 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import CorrectionPanel from '../components/CorrectionPanel';
+import NoisePanel from '../components/NoisePanel';
 import Results, { type RunData } from '../components/Results';
 import TopBar from '../components/TopBar';
-import { ARCHS, CHANNELS, GATES, GATE_GROUPS, MEASURES, OUTPUT_GROUPS, type ArchId, type ChanId, type OutId } from '../data/model';
-import { KNOWN, MARK, PRESETS, fits, fromJSON, gateDef, measurePython, newUid, noisePython, occupied, presetOf, runProgram, toJSON, type Matrix, type Placed } from '../lib/circuit';
+import { ARCHS, GATES, GATE_GROUPS, MEASURES, OUTPUT_GROUPS, type Arch, type ArchId, type OutId } from '../data/model';
+import { KNOWN, MARK, PRESETS, circuitPython, fits, fromJSON, gateDef, measurePython, newUid, occupied, presetOf, runProgram, toJSON, type Matrix, type Placed } from '../lib/circuit';
+import { DEFAULT_CORRECTION, protectedQubits, protectionPython, stepNames, type CorrectionSettings } from '../lib/correction';
+import { allowedRules, defaultNoise, noiseErrorsOf, noisePython, type NoiseSettings } from '../lib/noise';
 import { loadPython, runPython } from '../lib/python';
 import { useDismiss } from '../lib/useDismiss';
+import { HAS_3D, MAX_GATES, MAX_QUBITS, getCircuit3D, setCircuit3D } from '../lib/view3d';
 
 const COL_W = 72, ROW_H = 64, LEFT = 84, COLS = 6, TILE = 46;   // COLS: minimum time steps shown; the sheet grows as you add gates
 const docHref = (name: string) => '#docs/' + encodeURIComponent(name);
 
 type Drag = { type: 'new'; gate: string } | { type: 'move'; uid: string } | null;
 
-const NOISY_SHOTS = 400;
+function savedCircuit() {
+  try {
+    const saved = getCircuit3D();
+    if (saved && ARCHS.some((a) => a.id === saved.arch)) return { arch: saved.arch, correction: saved.correction, ...fromJSON(saved.json) };
+  } catch { return null; }
+  return null;
+}
 
 export default function CircuitPage() {
   // ----- circuit -----
-  const [nq, setNq] = useState(2);
-  const [init, setInit] = useState<number[]>([0, 0]);
-  const [gates, setGates] = useState<Placed[]>(PRESETS[1].place);
+  const [saved] = useState(savedCircuit);
+  const [nq, setNq] = useState(saved?.nq ?? 2);
+  const [init, setInit] = useState<number[]>(saved?.init ?? [0, 0]);
+  const [gates, setGates] = useState<Placed[]>(() => saved?.gates ?? PRESETS[1].place());
   const drawn = useRef<{ nq: number; init: number[]; gates: Placed[] }>({ nq: 2, init: [0, 0], gates: [] });
   const [selected, setSelected] = useState<string | null>(null);
   const [hint, setHint] = useState<{ q: number; col: number; span: number } | null>(null);
@@ -26,16 +38,18 @@ export default function CircuitPage() {
   const [dialog, setDialog] = useState<null | { kind: 'CUSTOM' | 'CU'; q: number; col: number }>(null);
 
   // ----- choices -----
-  const [arch, setArch] = useState<ArchId>('transmon');
-  const [chanOn, setChanOn] = useState<Partial<Record<ChanId, boolean>>>(ARCHS[1].on);
-  const [measId, setMeasId] = useState('proj');
+  const [arch, setArch] = useState<ArchId>(saved?.arch ?? 'transmon');
+  const [noise, setNoise] = useState<NoiseSettings>(() => defaultNoise(ARCHS.find((a) => a.id === arch)!));
+  const [measId, setMeasId] = useState('readout');
   const [params, setParams] = useState<Record<string, Record<string, string>>>(() => Object.fromEntries(MEASURES.map((m) => [m.id, Object.fromEntries(m.params.map((p) => [p.key, p.value]))])));
-  const [outOn, setOutOn] = useState<Record<OutId, boolean>>({ state: false, probs: true, amps: false, bloch: true, density: true, cov: false, purity: true, entropy: false, tomo: false, accuracy: true, view3d: true });
+  const [outOn, setOutOn] = useState<Record<OutId, boolean>>({ readout: true, stats: true, state: false, probs: true, amps: false, bloch: true, density: true, cov: false, purity: true, entropy: false, tomo: false, accuracy: true, view3d: true });
   const [picked, setPicked] = useState<number[]>([0, 1]);
   const [shots, setShots] = useState(1000);
   const [plotting, setPlotting] = useState(false);
   const [pop, setPop] = useState<'' | 'circuit' | 'arch' | 'meas' | 'io'>('');
-  const [open, setOpen] = useState<'gates' | 'noise' | ''>('gates');
+  const [open, setOpen] = useState<'gates' | 'noise' | 'correction' | ''>('gates');
+  const [correction, setCorrection] = useState<CorrectionSettings>(saved?.correction ?? DEFAULT_CORRECTION);
+  const coded = protectedQubits(correction, nq);
 
   // ----- run -----
   const [running, setRunning] = useState(false);
@@ -48,7 +62,7 @@ export default function CircuitPage() {
 
   const archDef = ARCHS.find((a) => a.id === arch)!;
   const meas = MEASURES.find((m) => m.id === measId)!;
-  const noiseErrors = CHANNELS.filter((c) => chanOn[c.id] && archDef.forbid[c.id]).map((c) => archDef.forbid[c.id]!);
+  const noiseErrors = noiseErrorsOf(archDef, noise);
   const usedCols = Math.max(COLS, ...gates.map((g) => g.col + 3));
 
   // start loading Python in the background so the first Run is quicker
@@ -58,9 +72,15 @@ export default function CircuitPage() {
   const popRef = useDismiss(pop !== '', closePop);
 
   const preset = presetOf(nq, init, gates);
+
+  // the 3D view shows this circuit on the chosen architecture
+  useEffect(() => { setCircuit3D({ arch, json: toJSON(nq, init, gates), correction }); }, [arch, nq, init, gates, correction]);
+  const has3d = HAS_3D.includes(arch), tooBig3d = nq > MAX_QUBITS || gates.length > MAX_GATES;
   const load = (n: number, i: number[], g: Placed[]) => { setNq(n); setInit(i); setGates(g); setSelected(null); setResults(null); setRunError(null); setPop(''); };
   const pickPreset = (p: (typeof PRESETS)[number]) => { if (!preset) drawn.current = { nq, init, gates }; load(p.nq, Array(p.nq).fill(0), p.place()); };
   const pickOwn = () => { if (preset) load(drawn.current.nq, drawn.current.init, drawn.current.gates); else setPop(''); };
+
+  const pickArch = (a: Arch) => { setArch(a.id); setNoise({ ...defaultNoise(a), rules: allowedRules(a, noise.rules) }); setPop(''); setResults(null); };
 
   // ----- qubit count: gates that would no longer fit are removed -----
   const changeNq = (n: number) => {
@@ -90,7 +110,7 @@ export default function CircuitPage() {
     if (d.type === 'move') { setGates((gs) => gs.map((g) => (g.uid === d.uid ? { ...g, col, q: g.gate === 'CU' ? g.q : q } : g))); setResults(null); return; }
     if (d.gate === 'CUSTOM' || d.gate === 'CU') { setDialog({ kind: d.gate, q, col }); return; }
     const def = gateDef(d.gate);
-    setGates((gs) => [...gs, { uid: newUid(), gate: def.id, q, col, span: def.span }]); setResults(null);
+    setGates((gs) => [...gs, { uid: newUid(), gate: def.id, q, col, span: def.span, ...(def.id === 'ERROR' ? { error: correction.error } : {}) }]); setResults(null);
   };
   const removeGate = (uid: string) => { setGates((gs) => gs.filter((g) => g.uid !== uid)); setSelected(null); setResults(null); };
   useEffect(() => {
@@ -104,15 +124,16 @@ export default function CircuitPage() {
     const id = version.current;
     try {
       const json = toJSON(nq, init, gates);
-      const noisy = arch !== 'ideal';
-      const code = runProgram({ json, noise: noisePython(arch, chanOn), measure: measurePython(measId, params[measId]), noisy, shots: noisy ? NOISY_SHOTS : 0 });
-      const { out, error } = await runPython(code);
+      const program = circuitPython({ json, noise: noisePython(archDef, noise), protection: protectionPython(correction, nq) });
+      const { out, error } = await runPython(runProgram(program, measurePython(measId, params[measId], nq)));
       if (version.current === id) {
         const line = out.split('\n').find((l) => l.startsWith(MARK));
         if (error) setRunError(error);
         else if (line) {
           const r = JSON.parse(line.slice(MARK.length));
-          setData({ rho: r.rho, state: { re: r.state_re, im: r.state_im }, probs: r.probs }); setMeasured(formatResult(r.result));
+          setData({ rho: r.rho, state: { re: r.state_re, im: r.state_im }, probs: r.statistics.noisy, program, noisy: arch !== 'ideal', errors: gates.some((g) => g.gate === 'ERROR'), statistics: r.statistics, middle: r.middle, readout: r.readout,
+            correction: correction.code ? { code: correction.code, qubits: coded, steps: stepNames(gates), syndromes: r.statistics.syndromes, fidelities: r.fidelities } : null });
+          setMeasured(r.readout ? `|${r.readout.result}⟩ ${(100 * r.readout.probability).toFixed(1)}%` : formatResult(r.result));
         }
       }
       setPyStatus('ready');
@@ -161,7 +182,7 @@ export default function CircuitPage() {
               <div className="popover" role="dialog" aria-label="Choose an architecture">
                 {ARCHS.map((a) => (
                   <div key={a.id} className={'pop-row' + (a.id === arch ? ' on' : '')}>
-                    <button onClick={() => { setArch(a.id); setChanOn({ ...a.on }); setPop(''); setResults(null); }}>
+                    <button onClick={() => pickArch(a)}>
                       <b>{a.name}</b>
                     </button>
                     <a className="info" href={docHref(a.doc)} aria-label={'About ' + a.name + ' in the docs'}>i</a>
@@ -233,26 +254,19 @@ export default function CircuitPage() {
             ))}
           </Acc>
           <Acc id="noise" open={open} setOpen={setOpen} title="Noise" error={noiseErrors.length > 0}>
-            {arch !== 'ideal' && (
+            {arch === 'ideal' ? (
               <>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  {CHANNELS.map((c) => {
-                    const on = !!chanOn[c.id], bad = on && !!archDef.forbid[c.id];
-                    return (
-                      <div key={c.id} className={'chan' + (bad ? ' bad' : '')}>
-                        <label className="check-row" style={{ fontSize: 13 }}>
-                          <input type="checkbox" checked={on} onChange={() => { setChanOn({ ...chanOn, [c.id]: !on }); setResults(null); }} />
-                          <span style={{ flex: 1 }}>{c.name}</span>
-                          <span className="v">{on ? archDef.val[c.id] ?? c.generic ?? '' : ''}</span>
-                        </label>
-                        <a className="info" href={docHref(c.doc)} aria-label={'About ' + c.name + ' in the docs'}>i</a>
-                      </div>
-                    );
-                  })}
-                </div>
-                {noiseErrors.map((e) => <div key={e} className="alert" role="alert">{e}</div>)}
+                <div className="note">Ideal has no noise. Choose an architecture to add it:</div>
+                <div className="chips">{ARCHS.filter((a) => a.id !== 'ideal').map((a) => <button key={a.id} onClick={() => pickArch(a)}>{a.name}</button>)}</div>
               </>
-            )}
+            ) : <NoisePanel arch={archDef} nq={nq} noise={noise} errors={noiseErrors} onChange={(n) => { setNoise(n); setResults(null); }} />}
+          </Acc>
+          <Acc id="correction" open={open} setOpen={setOpen} title="Error correction">
+            <CorrectionPanel settings={correction} nq={nq} onChange={(c) => { setCorrection(c); if (c.code !== correction.code || c.qubits !== correction.qubits) setResults(null); }}
+              placedError={gates.find((g) => g.uid === selected && g.gate === 'ERROR')?.error ?? null}
+              onPlacedError={(error) => { setGates((gs) => gs.map((g) => (g.uid === selected ? { ...g, error } : g))); setResults(null); }}
+              onDragStart={(e) => { drag.current = { type: 'new', gate: 'ERROR' }; e.dataTransfer.setData('text/plain', 'ERROR'); e.dataTransfer.effectAllowed = 'copy'; }}
+              onDragEnd={() => { drag.current = null; setHint(null); }} />
           </Acc>
         </aside>
 
@@ -265,11 +279,11 @@ export default function CircuitPage() {
                 <div key={i} className="wire-row" style={{ top: i * ROW_H }}>
                   <span className="lbl">q{i}</span>
                   <button className="init" title="Click to switch the starting value" onClick={() => { const v = [...init]; v[i] = v[i] ? 0 : 1; setInit(v); setResults(null); }}>|{init[i]}⟩</button>
-                  <div className="line" />
+                  <div className={'line' + (coded.includes(i) ? ' coded' : '')} title={coded.includes(i) ? `q${i} is kept in three qubits` : undefined} />
                 </div>
               ))}
               {hint && <div className="cell-hint ok" style={{ left: LEFT + hint.col * COL_W + 3, top: hint.q * ROW_H + 3, width: COL_W - 6, height: hint.span * ROW_H - 6 }} />}
-              {gates.map((g) => <GateView key={g.uid} g={g} selected={selected === g.uid} onSelect={() => setSelected(g.uid)} onRemove={() => removeGate(g.uid)}
+              {gates.map((g) => <GateView key={g.uid} g={g} selected={selected === g.uid} onSelect={() => { setSelected(g.uid); if (g.gate === 'ERROR') setOpen('correction'); }} onRemove={() => removeGate(g.uid)}
                 onDragStart={(e) => { drag.current = { type: 'move', uid: g.uid }; e.dataTransfer.setData('text/plain', g.uid); e.dataTransfer.effectAllowed = 'move'; }}
                 onDragEnd={() => { drag.current = null; setHint(null); }} />)}
               <a className="meas-block" href={docHref(meas.doc)} title="About this measurement"
@@ -289,9 +303,8 @@ export default function CircuitPage() {
 
           {outOn.view3d && (
             <section className="strip" aria-label="3D view">
-              <img src={import.meta.env.BASE_URL + 'transmon-cnot.jpg'} alt="Preview of the 3D view: the transmon chip during a CNOT gate" />
-              <b>{archDef.name}</b>
-              <a className="dark-btn" href="#3d" aria-disabled={arch !== 'transmon'}>
+              <b>{archDef.name}{!has3d ? ' · pick a hardware architecture to see it in 3D' : tooBig3d ? ` · too complex for 3D (max ${MAX_QUBITS} qubits, ${MAX_GATES} gates)` : coded.length ? ' · your circuit, without the extra qubits of the code' : ' · your circuit, step by step'}</b>
+              <a className="dark-btn" href="#3d" aria-disabled={!has3d}>
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 1.5l6 3.2v6.6L8 14.5 2 11.3V4.7z" /><path d="M2 4.7l6 3.2 6-3.2M8 7.9v6.6" /></svg>View in 3D
               </a>
             </section>
@@ -328,7 +341,7 @@ export default function CircuitPage() {
 
 function Chevron() { return <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>; }
 
-function Acc({ id, open, setOpen, title, error, children }: { id: 'gates' | 'noise'; open: string; setOpen: (v: any) => void; title: string; error?: boolean; children: React.ReactNode }) {
+function Acc({ id, open, setOpen, title, error, children }: { id: 'gates' | 'noise' | 'correction'; open: string; setOpen: (v: any) => void; title: string; error?: boolean; children: React.ReactNode }) {
   const isOpen = open === id;
   return (
     <div className="acc">
@@ -376,7 +389,7 @@ function GateView({ g, selected, onSelect, onRemove, onDragStart, onDragEnd }: {
       </div>
     );
   }
-  const label = g.gate === 'CUSTOM' ? (g.matrixName ? g.matrixName.replace('_gate', '') : 'U') : def.label;
+  const label = g.gate === 'ERROR' ? g.error! : g.gate === 'CUSTOM' ? (g.matrixName ? g.matrixName.replace('_gate', '') : 'U') : def.label;
   return (
     <div {...common} className={'g ' + def.kind + (selected ? ' sel' : '')} aria-label={def.label + ' on q' + g.q}
       style={{ left: x0 + (COL_W - TILE) / 2, top: g.q * ROW_H + (ROW_H - TILE) / 2, width: g.span > 1 ? TILE + 8 : TILE, height: g.span * ROW_H - (ROW_H - TILE), fontSize: label.length > 5 ? 11 : 14 }}>

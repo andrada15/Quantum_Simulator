@@ -1,0 +1,3300 @@
+=== Circuit
+@ State | Qubits and states
+State(n_qubits, noise=None)
+
+A quantum circuit together with its state.
+
+A new circuit starts with every qubit in |0⟩. Gates change the state immediately, and they are also remembered in order, so the same circuit can be exported or run again many times.
+
+Parameters
+----------
+n_qubits : int
+    Number of qubits. The state has 2ⁿ amplitudes and every gate is applied as a 2ⁿ × 2ⁿ matrix, so each extra qubit makes the simulation several times slower. Up to about 10 qubits is comfortable.
+noise : NoiseModel, optional
+    The noise applied after every gate. With None, the default, the circuit is ideal: no errors, and readout does not change the state.
+
+Attributes
+----------
+state : ndarray of complex, shape (2**n_qubits,)
+    The amplitudes, in the order |0…00⟩, |0…01⟩, |0…10⟩, … Qubit 0 is the first bit.
+circuit : list of dict
+    The gates applied so far.
+readout_results : list of dict
+    The results of every call to readout, in order.
+syndrome_results : list of dict
+    What the error correction code found after every gate, for protected qubits.
+noise : NoiseModel or None
+    The noise model given at creation.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> print(np.round(s.state.real, 3))
+[0.707 0.    0.    0.707]
+
+See Also
+--------
+State.initialize_state, NoiseModel, State.readout
+
+@ State.initialize_state | Qubits and states
+State.initialize_state(qubit_values)
+
+Start again from a chosen basis state.
+
+The gates, readouts and syndromes recorded so far are deleted. The noise model and the protected qubits are kept.
+
+Parameters
+----------
+qubit_values : list of int
+    One value, 0 or 1, for each qubit, starting with qubit 0. For example [0, 1] is |01⟩.
+
+Raises
+------
+AssertionError
+    If the list does not have exactly one value for each qubit.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([0, 1])
+>>> print(s.state.real)
+[0. 1. 0. 0.]
+
+@ State.export_circuit | Circuit files (JSON)
+State.export_circuit(filename)
+
+Save the circuit in a JSON file.
+
+The file holds the number of qubits, the starting values and every gate. The noise model and the protected qubits are not saved. The Import button on the Circuit page reads the same format.
+
+Parameters
+----------
+filename : str
+    Name of the file to write. An existing file with this name is replaced.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> s.export_circuit("bell.json")
+>>> print(open("bell.json").read()[:18])
+{
+  "n_qubits": 2,
+
+See Also
+--------
+State.import_circuit
+
+@ State.import_circuit | Circuit files (JSON)
+State.import_circuit(filename)
+
+Read a circuit from a JSON file and run it.
+
+The state is reset to the starting values in the file, then all the gates are applied, with the noise of this State.
+
+Parameters
+----------
+filename : str
+    A file written by export_circuit or by the Export button on the Circuit page.
+
+Raises
+------
+ValueError
+    If the file has another number of qubits than this State, an unknown gate, or a matrix that is not unitary.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> s.export_circuit("bell.json")
+>>> copy = State(2)
+>>> copy.import_circuit("bell.json")
+>>> print(np.allclose(copy.state, s.state))
+True
+
+See Also
+--------
+State.export_circuit, State.run_ops
+
+@ State.run_ops | Circuit files (JSON)
+State.run_ops(ops)
+
+Apply a list of recorded gates.
+
+This is what import_circuit uses. It is handy for repeating a circuit on another State, for example with different noise.
+
+Parameters
+----------
+ops : list of dict
+    Gates in the format of State.circuit: {"gate": "H", "target": 0}, for example. The gate can also be "CUSTOM", "CU", "READOUT" or "ERROR".
+
+Raises
+------
+ValueError
+    If a gate name is not known.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.apply_X_gate(0)
+>>> print(s.circuit)
+[{'gate': 'X', 'target': 0}]
+>>> other = State(1)
+>>> other.run_ops(s.circuit)
+>>> print(other.state.real)
+[0. 1.]
+
+=== Gates on a circuit
+@ State.apply_H_gate | Single-qubit gates
+State.apply_H_gate(target_qubit)
+
+Apply a Hadamard gate, which creates a superposition.
+
+It turns |0⟩ into |+⟩ and |1⟩ into |−⟩. Applied twice, it gives back the starting state.
+
+Parameters
+----------
+target_qubit : int
+    The qubit the gate acts on, counted from 0.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.apply_H_gate(0)
+>>> print(np.round(s.state.real, 3))
+[0.707 0.707]
+
+See Also
+--------
+State.apply_X_gate, H_gate
+
+@ State.apply_X_gate | Single-qubit gates
+State.apply_X_gate(target_qubit)
+
+Flip a qubit: |0⟩ becomes |1⟩ and |1⟩ becomes |0⟩.
+
+It is the quantum version of NOT. In a superposition it swaps the two amplitudes.
+
+Parameters
+----------
+target_qubit : int
+    The qubit the gate acts on, counted from 0.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_X_gate(1)
+>>> print(s.state.real)
+[0. 1. 0. 0.]
+
+@ State.apply_S_gate | Single-qubit gates
+State.apply_S_gate(target_qubit)
+
+Add a quarter-turn phase to |1⟩.
+
+The amplitude of |1⟩ is multiplied by i, so |+⟩ becomes |+i⟩. The probabilities of 0 and 1 stay the same.
+
+Parameters
+----------
+target_qubit : int
+    The qubit the gate acts on, counted from 0.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.apply_H_gate(0)
+>>> s.apply_S_gate(0)
+>>> print(np.round(bloch_vector(s.state), 3))
+[0. 1. 0.]
+
+@ State.apply_CNOT_gate | Two- and three-qubit gates
+State.apply_CNOT_gate(target_qubit)
+
+Flip the next qubit when this one is 1.
+
+After an H on the control, it creates an entangled pair.
+
+Parameters
+----------
+target_qubit : int
+    The first of the two qubits, which is the control. The qubit that is flipped is target_qubit + 1, so it must exist.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([1, 0])
+>>> s.apply_CNOT_gate(0)
+>>> print(s.sample())
+[1, 1]
+
+See Also
+--------
+State.apply_CNOT10_gate, State.apply_controlled_U
+
+@ State.apply_CNOT10_gate | Two- and three-qubit gates
+State.apply_CNOT10_gate(target_qubit)
+
+Flip this qubit when the next one is 1.
+
+It is the CNOT gate turned upside down.
+
+Parameters
+----------
+target_qubit : int
+    The first of the two qubits, which is the one flipped. The control is target_qubit + 1.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([0, 1])
+>>> s.apply_CNOT10_gate(0)
+>>> print(s.sample())
+[1, 1]
+
+@ State.apply_CH_gate | Two- and three-qubit gates
+State.apply_CH_gate(target_qubit)
+
+Apply H to the next qubit when this one is 1.
+
+Parameters
+----------
+target_qubit : int
+    The control. The H acts on target_qubit + 1.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([1, 0])
+>>> s.apply_CH_gate(0)
+>>> print(np.round(s.state.real, 3))
+[0.    0.    0.707 0.707]
+
+@ State.apply_SWAP_gate | Two- and three-qubit gates
+State.apply_SWAP_gate(target_qubit)
+
+Exchange the states of two neighbouring qubits.
+
+Parameters
+----------
+target_qubit : int
+    The first of the two qubits. It is exchanged with target_qubit + 1.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([1, 0])
+>>> s.apply_SWAP_gate(0)
+>>> print(s.sample())
+[0, 1]
+
+@ State.apply_TOFFOLI_gate | Two- and three-qubit gates
+State.apply_TOFFOLI_gate(target_qubit)
+
+Flip the third qubit when the first two are both 1.
+
+Parameters
+----------
+target_qubit : int
+    The first of the three qubits. The controls are target_qubit and target_qubit + 1; the qubit that is flipped is target_qubit + 2.
+
+Examples
+--------
+>>> s = State(3)
+>>> s.initialize_state([1, 1, 0])
+>>> s.apply_TOFFOLI_gate(0)
+>>> print(s.sample())
+[1, 1, 1]
+
+@ State.CY | Two- and three-qubit gates
+State.CY(target_qubit)
+
+Apply Y to the next qubit when this one is 1.
+
+Parameters
+----------
+target_qubit : int
+    The control. The Y acts on target_qubit + 1.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([1, 0])
+>>> s.CY(0)
+>>> print(s.state)
+[0.+0.j 0.+0.j 0.+0.j 0.+1.j]
+
+@ State.CZ | Two- and three-qubit gates
+State.CZ(target_qubit)
+
+Change the sign of |11⟩.
+
+The gate is symmetric: it does not matter which qubit is the control.
+
+Parameters
+----------
+target_qubit : int
+    The first of the two qubits. The other one is target_qubit + 1.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([1, 1])
+>>> s.CZ(0)
+>>> print(s.state.real)
+[ 0.  0.  0. -1.]
+
+@ State.CT | Two- and three-qubit gates
+State.CT(target_qubit)
+
+Add an eighth-turn phase, e^(iπ/4), to |11⟩.
+
+Parameters
+----------
+target_qubit : int
+    The first of the two qubits. The other one is target_qubit + 1.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([1, 1])
+>>> s.CT(0)
+>>> print(np.round(s.state[3], 3))
+(0.707+0.707j)
+
+@ State.CS | Two- and three-qubit gates
+State.CS(target_qubit)
+
+Add a quarter-turn phase, i, to |11⟩.
+
+Parameters
+----------
+target_qubit : int
+    The first of the two qubits. The other one is target_qubit + 1.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.initialize_state([1, 1])
+>>> s.CS(0)
+>>> print(np.round(s.state[3], 3))
+1j
+
+@ State.apply_custom_gate | Custom and controlled-U gates
+State.apply_custom_gate(gate, number_qubits, starting_qubit)
+
+Apply your own matrix as a gate.
+
+The matrix is not checked here. If it is not unitary, the state stops being valid, so test it first with is_valid_gate.
+
+Parameters
+----------
+gate : ndarray, shape (2**number_qubits, 2**number_qubits)
+    The matrix of the gate.
+number_qubits : int
+    How many neighbouring qubits the gate acts on.
+starting_qubit : int
+    The first of these qubits.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.initialize_state([1])
+>>> s.apply_custom_gate(Y_gate(), 1, 0)
+>>> print(s.state)
+[0.-1.j 0.+0.j]
+
+See Also
+--------
+is_valid_gate, State.apply_controlled_U, State.apply_gates_series
+
+@ State.apply_controlled_U | Custom and controlled-U gates
+State.apply_controlled_U(gate, n_gate, control_qubit, target_qubit)
+
+Apply a gate only when the control qubit is 1.
+
+The control and the target can be anywhere in the circuit; they do not have to be neighbours.
+
+Parameters
+----------
+gate : ndarray, shape (2**n_gate, 2**n_gate)
+    The matrix applied when the control is 1.
+n_gate : int
+    How many qubits the matrix acts on.
+control_qubit : int
+    The qubit that decides.
+target_qubit : int
+    The first qubit the matrix acts on.
+
+Raises
+------
+AssertionError
+    If the control is one of the target qubits.
+
+Examples
+--------
+>>> s = State(3)
+>>> s.initialize_state([1, 0, 0])
+>>> s.apply_controlled_U(X_gate(), 1, 0, 2)
+>>> print(s.sample())
+[1, 0, 1]
+
+See Also
+--------
+State.controlled_U_matrix
+
+@ State.apply_gates_series | Custom and controlled-U gates
+State.apply_gates_series(series_of_gates, target_qubits, total_qubits)
+
+Combine several gates into one matrix.
+
+The state is not changed. To use the result, pass it to apply_custom_gate.
+
+Parameters
+----------
+series_of_gates : list of ndarray
+    The matrices, in the order they are applied.
+target_qubits : list of int
+    For each matrix, the first qubit it acts on.
+total_qubits : int
+    Number of qubits of the final matrix.
+
+Returns
+-------
+matrix : ndarray, shape (2**total_qubits, 2**total_qubits)
+    The product of all the gates.
+
+Raises
+------
+AssertionError
+    If the two lists have different lengths.
+
+Examples
+--------
+>>> s = State(2)
+>>> both = s.apply_gates_series([H_gate(), X_gate()], [0, 1], 2)
+>>> s.apply_custom_gate(both, 2, 0)
+>>> print(np.round(s.state.real, 3))
+[0.    0.707 0.    0.707]
+
+@ State.apply_gate | Custom and controlled-U gates
+State.apply_gate(gate, n_gate, starting_qubit, name=None)
+
+Apply a matrix, add the noise and record the gate.
+
+All the named gates call this method. In your own code apply_custom_gate is usually simpler.
+
+Parameters
+----------
+gate : ndarray, shape (2**n_gate, 2**n_gate)
+    The matrix of the gate.
+n_gate : int
+    How many neighbouring qubits it acts on.
+starting_qubit : int
+    The first of these qubits.
+name : str, optional
+    The name saved in the circuit and matched by noise rules, such as "H". It must be the name of an existing gate. Without it, the gate is saved as "CUSTOM" with its matrix.
+
+Returns
+-------
+gate : ndarray
+    The same matrix.
+
+Examples
+--------
+>>> s = State(1)
+>>> gate = s.apply_gate(X_gate(), 1, 0, name="X")
+>>> print(s.circuit)
+[{'gate': 'X', 'target': 0}]
+
+@ State.apply_gate_no_noise | Custom and controlled-U gates
+State.apply_gate_no_noise(gate, n_gate, starting_qubit)
+
+Apply a matrix without noise and without recording it.
+
+Because it is not recorded, the gate is missing from exported circuits and from simulate_noisy_evolution.
+
+Parameters
+----------
+gate : ndarray, shape (2**n_gate, 2**n_gate)
+    The matrix of the gate.
+n_gate : int
+    How many neighbouring qubits it acts on.
+starting_qubit : int
+    The first of these qubits.
+
+Examples
+--------
+>>> s = State(1, noise=NoiseModel(bit_flip_probability=1))
+>>> s.apply_gate_no_noise(X_gate(), 1, 0)
+>>> print(s.state.real, s.circuit)
+[0. 1.] []
+
+@ State.apply_gate_with_noise | Custom and controlled-U gates
+State.apply_gate_with_noise(gate, n_gate, starting_qubit, name=None)
+
+Apply a matrix followed by the noise, without recording the gate.
+
+Parameters
+----------
+gate : ndarray, shape (2**n_gate, 2**n_gate)
+    The matrix of the gate.
+n_gate : int
+    How many neighbouring qubits it acts on.
+starting_qubit : int
+    The first of these qubits.
+name : str, optional
+    The gate name used to choose the noise rules. Without it, the rules for "CUSTOM" are used.
+
+Examples
+--------
+>>> s = State(1, noise=NoiseModel(bit_flip_probability=1))
+>>> s.apply_gate_with_noise(X_gate(), 1, 0)
+>>> print(np.abs(s.state) ** 2)
+[1. 0.]
+
+@ State.making_unitary_matrix | Custom and controlled-U gates
+State.making_unitary_matrix(gate, n_gate, starting_qubit, total_qubits=None)
+
+Extend a small gate to the whole circuit.
+
+The other qubits get the identity matrix: I ⊗ gate ⊗ I.
+
+Parameters
+----------
+gate : ndarray, shape (2**n_gate, 2**n_gate)
+    The matrix of the gate.
+n_gate : int
+    How many qubits it acts on.
+starting_qubit : int
+    The first of these qubits.
+total_qubits : int, optional
+    Size of the whole circuit. By default, the number of qubits of this State.
+
+Returns
+-------
+matrix : ndarray, shape (2**total_qubits, 2**total_qubits)
+    The gate on all the qubits.
+
+Examples
+--------
+>>> s = State(2)
+>>> print(s.making_unitary_matrix(X_gate(), 1, 1).astype(int))
+[[0 1 0 0]
+ [1 0 0 0]
+ [0 0 0 1]
+ [0 0 1 0]]
+
+@ State.controlled_U_matrix | Custom and controlled-U gates
+State.controlled_U_matrix(gate, n_gate, control_qubit, target_qubit, total_qubits=None)
+
+Build the matrix of a controlled gate, without applying it.
+
+Parameters
+----------
+gate : ndarray, shape (2**n_gate, 2**n_gate)
+    The matrix applied when the control is 1.
+n_gate : int
+    How many qubits it acts on.
+control_qubit : int
+    The qubit that decides.
+target_qubit : int
+    The first qubit the matrix acts on.
+total_qubits : int, optional
+    Size of the whole circuit. By default, the number of qubits of this State.
+
+Returns
+-------
+matrix : ndarray, shape (2**total_qubits, 2**total_qubits)
+    |0⟩⟨0| ⊗ I + |1⟩⟨1| ⊗ gate, with the qubits in their places.
+
+Raises
+------
+AssertionError
+    If the control is one of the target qubits.
+
+Examples
+--------
+>>> s = State(2)
+>>> print(s.controlled_U_matrix(X_gate(), 1, 0, 1).real.astype(int))
+[[1 0 0 0]
+ [0 1 0 0]
+ [0 0 0 1]
+ [0 0 1 0]]
+
+@ State.export_gate | Gate tools
+State.export_gate(gate, filename)
+
+Save the matrix of a gate in a text file.
+
+Parameters
+----------
+gate : ndarray
+    The matrix to save.
+filename : str
+    Name of the file to write. An existing file with this name is replaced.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.export_gate(H_gate(), "h.txt")
+>>> print(np.allclose(s.import_gate("h.txt"), H_gate()))
+True
+
+@ State.import_gate | Gate tools
+State.import_gate(filename)
+
+Read the matrix of a gate from a text file.
+
+Parameters
+----------
+filename : str
+    A file written by export_gate.
+
+Returns
+-------
+gate : ndarray of complex
+    The matrix, ready for apply_custom_gate.
+
+Raises
+------
+ValueError
+    If the matrix is not square, its size is not 2ⁿ, or it is not unitary.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.export_gate(X_gate(), "x.txt")
+>>> gate = s.import_gate("x.txt")
+>>> s.apply_custom_gate(gate, 1, 0)
+>>> print(s.state.real)
+[0. 1.]
+
+=== Measurements
+@ State.readout | Readout
+State.readout(qubits=None)
+
+Read qubits and report the result, its probability and the state that follows.
+
+On an ideal circuit the state is not changed. With a noise model it is a real measurement: the state collapses, and the detector may report a wrong bit. The readout is recorded in the circuit.
+
+Parameters
+----------
+qubits : int or list of int, optional
+    The qubits to read, in the order wanted for the result. By default, all of them.
+
+Returns
+-------
+output : dict
+    A dictionary with the keys below. It is also added to State.readout_results.
+output["qubits"] : list of int
+    The qubits that were read.
+output["result"] : str
+    The bits reported by the detector, such as "01".
+output["probability"] : float
+    The chance of this result.
+output["probabilities"] : dict
+    The chance of every possible result, readout errors included.
+output["actual_result"] : str
+    The bits the qubits really had. It differs from the result only when the detector was wrong.
+output["next_state"] : ndarray
+    The state the circuit continues from.
+
+Raises
+------
+ValueError
+    If a qubit is repeated or does not exist.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_X_gate(1)
+>>> r = s.readout()
+>>> print(r["result"], round(r["probability"], 3))
+01 1.0
+>>> print(s.readout(1)["probabilities"])
+{'0': 0.0, '1': 1.0}
+
+See Also
+--------
+State.sample, NoiseModel.add_readout_error
+
+@ State.sample | Sample
+State.sample()
+
+Draw one result for all the qubits, without changing the state.
+
+There is no readout error. Call it many times to see the statistics of a state.
+
+Returns
+-------
+bits : list of int
+    One bit for each qubit, starting with qubit 0.
+
+Examples
+--------
+>>> np.random.seed(1)
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> print([s.sample() for _ in range(4)])
+[[0, 0], [1, 1], [0, 0], [0, 0]]
+
+@ State.projective_measurement | Z-basis
+State.projective_measurement()
+
+Measure all the qubits in the Z basis and collapse the state.
+
+After it, the state is exactly the basis state that was read, so a second measurement gives the same bits.
+
+Returns
+-------
+bits : list of int
+    One bit for each qubit, starting with qubit 0.
+
+Examples
+--------
+>>> np.random.seed(1)
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> first = s.projective_measurement()
+>>> print(first == s.projective_measurement())
+True
+
+@ State.prob_qubit_is_one | Single qubit
+State.prob_qubit_is_one(qubit)
+
+Compute the chance that a qubit is read as 1.
+
+Nothing is measured and the state is not changed.
+
+Parameters
+----------
+qubit : int
+    The qubit to look at.
+
+Returns
+-------
+probability : float
+    Between 0 and 1.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> print(round(float(s.prob_qubit_is_one(0)), 3), round(float(s.prob_qubit_is_one(1)), 3))
+0.5 0.0
+
+@ State.measure_qubit_pm | Single qubit
+State.measure_qubit_pm(qubit)
+
+Measure one qubit in the Z basis.
+
+Only this qubit collapses, but qubits entangled with it change too.
+
+Parameters
+----------
+qubit : int
+    The qubit to measure.
+
+Returns
+-------
+bit : int
+    0 or 1.
+
+Examples
+--------
+>>> np.random.seed(1)
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> first = s.measure_qubit_pm(0)
+>>> print(first == s.measure_qubit_pm(1))
+True
+
+@ State.measure_qubits | Several qubits
+State.measure_qubits(qubits)
+
+Measure several qubits in the Z basis, one after another.
+
+Parameters
+----------
+qubits : list of int
+    The qubits to measure, in the order wanted.
+
+Returns
+-------
+bits : list of int
+    One bit for each qubit in the list.
+
+Examples
+--------
+>>> s = State(3)
+>>> s.initialize_state([1, 0, 1])
+>>> print(*s.measure_qubits([0, 2]))
+1 1
+
+@ State.measure_pm_Hadamard | X-basis
+State.measure_pm_Hadamard(qubit)
+
+Measure one qubit in the X basis.
+
+It applies H, measures in the Z basis and applies H again. With a noise model, these H gates have noise too.
+
+Parameters
+----------
+qubit : int
+    The qubit to measure.
+
+Returns
+-------
+result : str
+    '+' if the qubit was found in |+⟩, '-' if it was found in |−⟩.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.apply_H_gate(0)
+>>> print(s.measure_pm_Hadamard(0))
++
+
+@ State.trine_povm | POVM
+State.trine_povm()
+
+Give the three elements of the trine measurement.
+
+They point 120° apart on the Bloch sphere and add up to the identity.
+
+Returns
+-------
+elements : list of ndarray, shape (2, 2)
+    The three matrices, ready for measure_povm.
+
+Examples
+--------
+>>> elements = State.trine_povm()
+>>> print(len(elements), np.allclose(sum(elements), np.eye(2)))
+3 True
+
+@ State.measure_povm | POVM
+State.measure_povm(E_list, qubit)
+
+Measure one qubit with a general measurement (POVM).
+
+It can have more than two outcomes. The operators used to change the state are the square roots of the elements.
+
+Parameters
+----------
+E_list : list of ndarray, shape (2, 2)
+    The elements of the measurement. They must be positive matrices that add up to the identity.
+qubit : int
+    The qubit to measure.
+
+Returns
+-------
+outcome : int
+    The position in E_list of the outcome.
+
+Raises
+------
+AssertionError
+    If the elements do not add up to the identity.
+
+Examples
+--------
+>>> np.random.seed(1)
+>>> s = State(1)
+>>> outcome = s.measure_povm(State.trine_povm(), 0)
+>>> print(outcome in (0, 1, 2))
+True
+
+@ State.measure_weak | Weak
+State.measure_weak(qubit, eps)
+
+Learn a little about a qubit and disturb it only a little.
+
+Parameters
+----------
+qubit : int
+    The qubit to measure.
+eps : float
+    Strength, greater than 0 and at most 1. Close to 0 the result is almost random and the state barely changes; 1 is a full measurement.
+
+Returns
+-------
+bit : int
+    0 or 1: the value the measurement leans towards. For a small eps it says little about the qubit.
+
+Raises
+------
+AssertionError
+    If eps is not in the allowed range.
+
+Examples
+--------
+>>> np.random.seed(1)
+>>> s = State(1)
+>>> s.apply_H_gate(0)
+>>> bit = s.measure_weak(0, eps=0.2)
+>>> print(bit, round(float(s.prob_qubit_is_one(0)), 3))
+0 0.4
+
+@ State.measure_continous | Continuous
+State.measure_continous(qubit, steps, dt, strength)
+
+Watch a qubit with many weak measurements in a row.
+
+Each step is a weak measurement with ε = √(strength · dt), at most 1.
+
+Parameters
+----------
+qubit : int
+    The qubit to watch.
+steps : int
+    How many weak measurements to make.
+dt : float
+    Duration of one step.
+strength : float
+    How strongly the detector is coupled to the qubit. Larger values make it collapse faster.
+
+Returns
+-------
+results : list of int
+    The result, 0 or 1, of every step.
+trajectory : list of float
+    The probability of |1⟩ after every step.
+
+Examples
+--------
+>>> np.random.seed(1)
+>>> s = State(1)
+>>> s.apply_H_gate(0)
+>>> results, trajectory = s.measure_continous(0, steps=100, dt=0.01, strength=5)
+>>> print(len(results), [round(float(p), 2) for p in trajectory[::25]])
+100 [0.39, 0.03, 0.0, 0.0]
+
+@ State.measure_destructive | Destructive
+State.measure_destructive(qubit)
+
+Measure a qubit, then reset it to |0⟩.
+
+Parameters
+----------
+qubit : int
+    The qubit to measure.
+
+Returns
+-------
+bit : int
+    The value read before the reset, 0 or 1.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.initialize_state([1])
+>>> print(s.measure_destructive(0), s.state.real)
+1 [1. 0.]
+
+@ State.measure_indirect | Indirect
+State.measure_indirect(qubit, theta=np.pi)
+
+Measure a qubit through a helper qubit.
+
+A helper starting in |0⟩ is rotated by theta around Y when the qubit is 1, then only the helper is measured. The helper is removed at the end.
+
+Parameters
+----------
+qubit : int
+    The qubit to find out about.
+theta : float, optional
+    Rotation angle in radians. The default, π, gives a full measurement; smaller angles give less information and disturb the qubit less.
+
+Returns
+-------
+bit : int
+    The value of the helper. 1 means the qubit is certainly 1; with theta below π, 0 does not exclude it.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.initialize_state([1])
+>>> print(s.measure_indirect(0))
+1
+
+@ State.measure_parity | Parity
+State.measure_parity(q1, q2)
+
+Tell whether two qubits are equal, without reading them.
+
+A superposition of |00⟩ and |11⟩ is not disturbed. This is the kind of question an error correction code asks.
+
+Parameters
+----------
+q1 : int
+    The first qubit.
+q2 : int
+    The second qubit.
+
+Returns
+-------
+parity : int
+    0 if the qubits are equal, 1 if they are different.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> print(s.measure_parity(0, 1), np.round(s.state.real, 3))
+0 [0.707 0.    0.    0.707]
+
+@ State.measure_bell | Bell
+State.measure_bell(q)
+
+Tell which Bell state two neighbouring qubits are in.
+
+Parameters
+----------
+q : int
+    The first of the two qubits. The other one is q + 1.
+
+Returns
+-------
+name : str
+    'Phi+', 'Phi-', 'Psi+' or 'Psi-'.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> print(s.measure_bell(0))
+Phi+
+
+@ State.apply_kraus | POVM
+State.apply_kraus(operators)
+
+Apply a random process given by Kraus operators on the whole circuit.
+
+One operator is chosen at random, with the chance given by the state, and applied. Measurements and noise are both built this way.
+
+Parameters
+----------
+operators : list of ndarray, shape (2**n_qubits, 2**n_qubits)
+    The Kraus operators K. The sum of K†K must be the identity.
+
+Returns
+-------
+index : int
+    The position of the chosen operator.
+
+Raises
+------
+AssertionError
+    If the sum of K†K is not the identity.
+
+Examples
+--------
+>>> s = State(1)
+>>> index = s.apply_kraus(bit_flip(1.0))
+>>> print(index, s.state.real)
+1 [0. 1.]
+
+@ measure_computational | Single qubit
+measure_computational(state)
+
+Measure a single-qubit vector in the Z basis.
+
+The vector is not changed. For qubits in a circuit use the methods of State.
+
+Parameters
+----------
+state : array_like, shape (2,)
+    The two amplitudes.
+
+Returns
+-------
+bit : int
+    0 or 1.
+
+Examples
+--------
+>>> print(measure_computational([0, 1]))
+1
+
+@ measure_plus_minus | X-basis
+measure_plus_minus(state)
+
+Measure a single-qubit vector in the X basis.
+
+The vector is not changed.
+
+Parameters
+----------
+state : array_like, shape (2,)
+    The two amplitudes.
+
+Returns
+-------
+result : str
+    '+' or '-'.
+
+Examples
+--------
+>>> print(measure_plus_minus([np.sqrt(0.5), -np.sqrt(0.5)]))
+-
+
+=== Noise
+@ NoiseModel | Noise values and models
+NoiseModel(name="custom", bit_flip_probability=0.0, phase_flip_probability=0.0, single_qubit_depolarizing_probability=0.0, multi_qubit_depolarizing_probability=0.0, loss_probability=0.0, relaxation_time=np.inf, coherence_time=np.inf, single_qubit_gate_duration=0.0, multi_qubit_gate_duration=0.0, readout_error_probability=0.0, over_rotation_angle=0.0)
+
+All the noise values of a circuit.
+
+Every value is off by default, so you write only the ones you need. Give the model to State(n, noise=model).
+
+Parameters
+----------
+name : str, optional
+    A name for you. It does not change the noise.
+bit_flip_probability : float, optional
+    Chance of an X error on every qubit after every gate, from 0 to 1.
+phase_flip_probability : float, optional
+    Chance of a Z error on every qubit after every gate, from 0 to 1.
+single_qubit_depolarizing_probability : float, optional
+    Chance of a random X, Y or Z error after a 1-qubit gate, on the qubit it touched.
+multi_qubit_depolarizing_probability : float, optional
+    The same, after a gate on two or more qubits, on each qubit it touched.
+loss_probability : float, optional
+    Chance to lose the particle, on the qubits the gate touched. It is modelled as |1⟩ falling to |0⟩.
+relaxation_time : float, optional
+    T1 in seconds: how long |1⟩ survives before it decays to |0⟩. Infinite means no decay.
+coherence_time : float, optional
+    T2 in seconds: how long a superposition keeps its phase. At most 2 · T1.
+single_qubit_gate_duration : float, optional
+    Duration in seconds of a 1-qubit gate. T1 and T2 act during this time.
+multi_qubit_gate_duration : float, optional
+    Duration in seconds of a gate on two or more qubits.
+readout_error_probability : float, optional
+    Chance that the detector reports the wrong bit. Used by readout and by simulate_noisy_evolution.
+over_rotation_angle : float, optional
+    Extra rotation around Z, in radians, after every gate on the qubits it touched. It is the same every time, not random.
+
+Raises
+------
+ValueError
+    If a probability is not between 0 and 1, a time is not positive, a duration is negative or infinite, or T2 is larger than 2 · T1.
+
+Examples
+--------
+>>> model = NoiseModel("my chip", relaxation_time=80e-6, coherence_time=60e-6,
+...                    single_qubit_gate_duration=40e-9, multi_qubit_gate_duration=300e-9)
+>>> s = State(2, noise=model)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> print(round(simulate_noisy_evolution(s).fidelity, 4))
+0.9928
+
+See Also
+--------
+NoiseModel.transmon, NoiseModel.change_noise, NoiseModel.assign_noise
+
+@ NoiseModel.default | Noise values and models
+NoiseModel.default(**changes)
+
+A model with gate errors only.
+
+Depolarizing noise of 0.001 after 1-qubit gates and 0.01 after larger ones.
+
+Parameters
+----------
+**changes : float
+    Any parameter of NoiseModel, to replace or add a value.
+
+Returns
+-------
+model : NoiseModel
+    The noise model.
+
+Examples
+--------
+>>> print(NoiseModel.default().multi_qubit_depolarizing_probability)
+0.01
+
+@ NoiseModel.task | Noise values and models
+NoiseModel.task(probability, **changes)
+
+A model with bit flips and phase flips of the same probability.
+
+Parameters
+----------
+probability : float
+    Chance of a bit flip, and separately of a phase flip, on every qubit after every gate.
+**changes : float
+    Any parameter of NoiseModel, to replace or add a value.
+
+Returns
+-------
+model : NoiseModel
+    The noise model.
+
+Examples
+--------
+>>> model = NoiseModel.task(0.05)
+>>> print(model.bit_flip_probability, model.phase_flip_probability)
+0.05 0.05
+
+@ NoiseModel.transmon | Transmon
+NoiseModel.transmon(**changes)
+
+Typical noise of superconducting transmon qubits.
+
+Depolarizing 0.001 and 0.01, T1 = 100 µs, T2 = 80 µs, gates of 30 ns and 250 ns, readout error 0.02.
+
+Parameters
+----------
+**changes : float
+    Any parameter of NoiseModel, to replace or add a value.
+
+Returns
+-------
+model : NoiseModel
+    The noise model.
+
+Examples
+--------
+>>> model = NoiseModel.transmon(coherence_time=50e-6)
+>>> print(model.relaxation_time, model.coherence_time)
+0.0001 5e-05
+
+@ NoiseModel.trapped_ion | Trapped ion
+NoiseModel.trapped_ion(**changes)
+
+Typical noise of trapped-ion qubits.
+
+Depolarizing 0.0001 and 0.003, no T1 decay, T2 = 1 s, gates of 10 µs and 200 µs, readout error 0.001.
+
+Parameters
+----------
+**changes : float
+    Any parameter of NoiseModel, to replace or add a value.
+
+Returns
+-------
+model : NoiseModel
+    The noise model.
+
+Examples
+--------
+>>> print(NoiseModel.trapped_ion().coherence_time)
+1.0
+
+@ NoiseModel.photonic | Photonic
+NoiseModel.photonic(**changes)
+
+Typical noise of photonic qubits.
+
+Photon loss 0.02, depolarizing 0.05 after multi-qubit gates, readout error 0.05. There is no T1 or T2.
+
+Parameters
+----------
+**changes : float
+    Any parameter of NoiseModel, to replace or add a value.
+
+Returns
+-------
+model : NoiseModel
+    The noise model.
+
+Examples
+--------
+>>> print(NoiseModel.photonic(loss_probability=0.1).loss_probability)
+0.1
+
+@ NoiseModel.neutral_atom | Neutral atom
+NoiseModel.neutral_atom(**changes)
+
+Typical noise of neutral-atom qubits.
+
+Depolarizing 0.0005 and 0.005, atom loss 0.001, T1 = 10 s, T2 = 10 ms, gates of 1 µs and 250 ns, readout error 0.005.
+
+Parameters
+----------
+**changes : float
+    Any parameter of NoiseModel, to replace or add a value.
+
+Returns
+-------
+model : NoiseModel
+    The noise model.
+
+Examples
+--------
+>>> print(NoiseModel.neutral_atom().loss_probability)
+0.001
+
+@ NoiseModel.spin_qubit | Spin qubit
+NoiseModel.spin_qubit(**changes)
+
+Typical noise of electron spins in silicon.
+
+Depolarizing 0.001 and 0.01, T1 = 1 ms, T2 = 20 µs, gates of 100 ns and 200 ns, readout error 0.01.
+
+Parameters
+----------
+**changes : float
+    Any parameter of NoiseModel, to replace or add a value.
+
+Returns
+-------
+model : NoiseModel
+    The noise model.
+
+Examples
+--------
+>>> print(NoiseModel.spin_qubit().coherence_time)
+2e-05
+
+@ NoiseModel.change_noise | Noise values and models
+NoiseModel.change_noise(**parameters)
+
+Change noise values for all the qubits and gates.
+
+The change is used by gates applied from now on, and by every new run in simulate_noisy_evolution.
+
+Parameters
+----------
+**parameters : float
+    The values to change, with the names from NoiseModel. The others stay as they are.
+
+Returns
+-------
+model : NoiseModel
+    The same model, so calls can be chained.
+
+Raises
+------
+ValueError
+    If a name is not known or a value is not allowed. In that case nothing is changed.
+
+Examples
+--------
+>>> model = NoiseModel.transmon()
+>>> model = model.change_noise(relaxation_time=60e-6, readout_error_probability=0.05)
+>>> print(model.relaxation_time, model.readout_error_probability)
+6e-05 0.05
+
+See Also
+--------
+NoiseModel.assign_noise
+
+@ NoiseModel.assign_noise | Noise on chosen qubits and gates
+NoiseModel.assign_noise(qubits=None, gates=None, **parameters)
+
+Add a rule: other noise values for chosen qubits or gates.
+
+A rule changes only the values written in it. If several rules match, they are applied in the order they were added, so the last one wins.
+
+Parameters
+----------
+qubits : int or list of int, optional
+    The qubits the rule is for. By default, all of them.
+gates : str or list of str, optional
+    The gates the rule is for, by name: H, X, S, CNOT, CNOT10, CH, SWAP, CY, CZ, CT, CS, TOFFOLI, CUSTOM or CU. The rule then applies only to the qubits touched by the gate. By default, the rule applies after every gate, also to qubits that are waiting.
+**parameters : float
+    At least one noise value, with the names from NoiseModel.
+
+Returns
+-------
+model : NoiseModel
+    The same model, so calls can be chained.
+
+Raises
+------
+ValueError
+    If there is no parameter, a gate or parameter is not known, a value is not allowed, or readout_error_probability is given together with gates.
+
+Examples
+--------
+>>> model = NoiseModel()
+>>> model = model.assign_noise(qubits=0, gates="CNOT", bit_flip_probability=0.1)
+>>> s = State(2, noise=model)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> print(round(simulate_noisy_evolution(s).fidelity, 3))
+0.9
+
+See Also
+--------
+NoiseModel.parameters_for, NoiseModel.clear_assignments
+
+@ NoiseModel.clear_assignments | Noise on chosen qubits and gates
+NoiseModel.clear_assignments()
+
+Remove all the rules added with assign_noise.
+
+The general values stay.
+
+Returns
+-------
+model : NoiseModel
+    The same model, so calls can be chained.
+
+Examples
+--------
+>>> model = NoiseModel().assign_noise(qubits=0, bit_flip_probability=0.1)
+>>> print(len(model.clear_assignments().assignments))
+0
+
+@ NoiseModel.parameters_for | Noise on chosen qubits and gates
+NoiseModel.parameters_for(gate_name, qubit, touched_qubits)
+
+Show the values really used for one qubit after one gate.
+
+Use it to check that your rules do what you want.
+
+Parameters
+----------
+gate_name : str
+    The gate, such as "CNOT".
+qubit : int
+    The qubit you ask about.
+touched_qubits : list of int
+    All the qubits the gate acts on.
+
+Returns
+-------
+parameters : dict
+    Every noise value, by name.
+
+Raises
+------
+ValueError
+    If the rules together give this qubit a T2 larger than 2 · T1.
+
+Examples
+--------
+>>> model = NoiseModel().assign_noise(qubits=0, gates="CNOT", bit_flip_probability=0.1)
+>>> print(model.parameters_for("CNOT", 0, [0, 1])["bit_flip_probability"])
+0.1
+>>> print(model.parameters_for("CNOT", 1, [0, 1])["bit_flip_probability"])
+0.0
+
+@ NoiseModel.readout_error_for | Readout error
+NoiseModel.readout_error_for(qubit)
+
+Give the readout error of one qubit, rules included.
+
+Parameters
+----------
+qubit : int
+    The qubit you ask about.
+
+Returns
+-------
+probability : float
+    Chance that this qubit is read wrong.
+
+Examples
+--------
+>>> model = NoiseModel.transmon().assign_noise(qubits=1, readout_error_probability=0.08)
+>>> print(model.readout_error_for(0), model.readout_error_for(1))
+0.02 0.08
+
+@ NoiseModel.add_readout_error | Readout error
+NoiseModel.add_readout_error(probabilities, qubits)
+
+Turn the real probabilities into what the detector reports.
+
+Parameters
+----------
+probabilities : array_like, shape (2**len(qubits),)
+    The chance of each basis state of these qubits.
+qubits : sequence of int
+    The qubits, in the order of the bits.
+
+Returns
+-------
+read_probabilities : ndarray, shape (2**len(qubits),)
+    The chance of each result that is read.
+
+Examples
+--------
+>>> model = NoiseModel(readout_error_probability=0.1)
+>>> print(np.round(model.add_readout_error([1, 0], [0]), 3))
+[0.9 0.1]
+
+@ NoiseModel.gate_duration | Noise values and models
+NoiseModel.gate_duration(gate_name, touched_qubits)
+
+Give the time a gate takes, rules included.
+
+If the touched qubits have different durations, the longest one is used.
+
+Parameters
+----------
+gate_name : str
+    The gate, such as "H".
+touched_qubits : list of int
+    The qubits the gate acts on.
+
+Returns
+-------
+duration : float
+    Time in seconds.
+
+Examples
+--------
+>>> print(NoiseModel.transmon().gate_duration("CNOT", [0, 1]))
+2.5e-07
+
+@ NoiseModel.channels_for | Noise values and models
+NoiseModel.channels_for(gate_name, qubit, touched_qubits)
+
+List the noise channels applied to one qubit after one gate.
+
+Parameters
+----------
+gate_name : str
+    The gate, such as "H".
+qubit : int
+    The qubit you ask about.
+touched_qubits : list of int
+    The qubits the gate acts on.
+
+Returns
+-------
+channels : list of list of ndarray
+    One list of Kraus operators for each channel, in the order they are applied. It is empty if this qubit has no noise.
+
+Examples
+--------
+>>> model = NoiseModel(bit_flip_probability=0.01, phase_flip_probability=0.01)
+>>> print(len(model.channels_for("H", 0, [0])))
+2
+
+@ State.apply_noise | Noise values and models
+State.apply_noise(touched_qubits, gate_name)
+
+Apply the noise that follows a gate.
+
+Gates call it by themselves. Call it directly only if you apply matrices yourself. On an ideal circuit it does nothing.
+
+Parameters
+----------
+touched_qubits : list of int
+    The qubits the gate acted on.
+gate_name : str
+    The gate name used to choose the noise rules.
+
+Examples
+--------
+>>> s = State(1, noise=NoiseModel(bit_flip_probability=1))
+>>> s.apply_noise([0], "X")
+>>> print(s.state.real)
+[0. 1.]
+
+@ bit_flip | Bit-flip
+bit_flip(probability)
+
+Kraus operators of a bit flip.
+
+Parameters
+----------
+probability : float
+    Chance of an X error, from 0 to 1.
+
+Returns
+-------
+operators : list of ndarray, shape (2, 2)
+    √(1−p) I and √p X.
+
+Examples
+--------
+>>> keep, flip = bit_flip(0.25)
+>>> print(np.round(flip.real, 3))
+[[0.  0.5]
+ [0.5 0. ]]
+
+@ phase_flip | Phase-flip
+phase_flip(probability)
+
+Kraus operators of a phase flip.
+
+Parameters
+----------
+probability : float
+    Chance of a Z error, from 0 to 1.
+
+Returns
+-------
+operators : list of ndarray, shape (2, 2)
+    √(1−p) I and √p Z.
+
+Examples
+--------
+>>> keep, flip = phase_flip(0.25)
+>>> print(np.round(flip.real, 3))
+[[ 0.5  0. ]
+ [ 0.  -0.5]]
+
+@ depolarizing | Depolarizing
+depolarizing(probability)
+
+Kraus operators of depolarizing noise.
+
+Parameters
+----------
+probability : float
+    Chance of any error, from 0 to 1. X, Y and Z each get a third of it.
+
+Returns
+-------
+operators : list of ndarray, shape (2, 2)
+    Four operators: no error, X, Y and Z.
+
+Examples
+--------
+>>> operators = depolarizing(0.03)
+>>> print(len(operators), np.allclose(sum(K.conj().T @ K for K in operators), np.eye(2)))
+4 True
+
+@ amplitude_damping | Amplitude damping (T1)
+amplitude_damping(decay_probability)
+
+Kraus operators of |1⟩ falling to |0⟩.
+
+Parameters
+----------
+decay_probability : float
+    Chance that |1⟩ decays, γ, from 0 to 1.
+
+Returns
+-------
+operators : list of ndarray, shape (2, 2)
+    No decay and decay.
+
+Examples
+--------
+>>> K0, K1 = amplitude_damping(0.36)
+>>> print(K0.real)
+[[1.  0. ]
+ [0.  0.8]]
+>>> print(K1.real)
+[[0.  0.6]
+ [0.  0. ]]
+
+@ phase_damping | Phase damping (T2)
+phase_damping(dephasing_probability)
+
+Kraus operators of a superposition losing its phase.
+
+Parameters
+----------
+dephasing_probability : float
+    λ, from 0 to 1. With 1 the phase is lost completely.
+
+Returns
+-------
+operators : list of ndarray, shape (2, 2)
+    The two operators.
+
+Examples
+--------
+>>> K0, K1 = phase_damping(0.36)
+>>> print(K0.real)
+[[1.  0. ]
+ [0.  0.8]]
+
+@ idle_channels | Phase damping (T2)
+idle_channels(duration, relaxation_time, coherence_time)
+
+The T1 and T2 noise collected during a time interval.
+
+Parameters
+----------
+duration : float
+    Time in seconds.
+relaxation_time : float
+    T1 in seconds; np.inf means no decay.
+coherence_time : float
+    T2 in seconds; np.inf means no loss of phase.
+
+Returns
+-------
+channels : list of list of ndarray
+    Amplitude damping, if T1 is finite, then phase damping for the part of T2 that T1 does not explain.
+
+Examples
+--------
+>>> channels = idle_channels(30e-9, 100e-6, 80e-6)
+>>> print(len(channels), round(float(channels[0][1][0, 1].real ** 2), 6))
+2 0.0003
+
+=== Noisy evolution
+@ simulate_noisy_evolution | Output statistics
+simulate_noisy_evolution(state, method="density_matrix", shots=1000)
+
+Run a circuit with its noise and compare it with the ideal one.
+
+The circuit is run again from its starting values, using the noise model and the protected qubits of the State. The State itself is not changed.
+
+Parameters
+----------
+state : State
+    The circuit to run.
+method : {"density_matrix", "trajectories"}, optional
+    "density_matrix", the default, computes the exact average over all possible errors. "trajectories" plays the circuit many times with random errors and averages the results, the way an experiment does.
+shots : int, optional
+    Number of runs for "trajectories", at least 2. It is ignored for "density_matrix".
+
+Returns
+-------
+result : EvolutionStatistics
+    The probabilities, the density matrix, the fidelity and the purity.
+
+Raises
+------
+ValueError
+    If the method is not known or there are fewer than 2 shots.
+
+Examples
+--------
+>>> s = State(2, noise=NoiseModel.transmon())
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> result = simulate_noisy_evolution(s)
+>>> print(result.states, np.round(result.noisy_probabilities, 4))
+['00', '01', '10', '11'] [0.4936 0.0078 0.0078 0.4908]
+>>> print(round(result.fidelity, 4), round(result.purity, 4))
+0.9751 0.951
+
+See Also
+--------
+EvolutionStatistics, NoiseModel
+
+@ EvolutionStatistics | Output statistics
+EvolutionStatistics(method, shots, density_matrix, ideal_state, noisy_probabilities, uncertainties, read_probabilities, read_counts, syndrome_results=())
+
+The result of simulate_noisy_evolution.
+
+You do not create it yourself. Print it, or call show_table, to see everything in a table.
+
+Parameters
+----------
+method : str
+    The method that was used.
+shots : int or None
+    The number of runs; None for the exact method.
+density_matrix : ndarray, shape (2**n, 2**n)
+    The noisy state at the end.
+ideal_state : ndarray, shape (2**n,)
+    The state without noise.
+noisy_probabilities : ndarray, shape (2**n,)
+    The chance of each basis state with noise.
+uncertainties : ndarray or None
+    Standard error of each noisy probability; None for the exact method.
+read_probabilities : ndarray, shape (2**n,)
+    What the detector reads, readout errors included.
+read_counts : ndarray of int or None
+    How many times each result was read; None for the exact method.
+syndrome_results : sequence of dict, optional
+    What the code found after every gate. Each has "step", "gate", "qubit" and "probabilities", the chance of each syndrome.
+
+Attributes
+----------
+states : list of str
+    The basis states, in the same order as the probabilities: "00", "01", …
+ideal_probabilities : ndarray, shape (2**n,)
+    The chance of each basis state without noise.
+fidelity : float
+    How close the noisy state is to the ideal one; 1 means identical.
+purity : float
+    1 for a pure state, less for a mixed one.
+
+Examples
+--------
+>>> s = State(1, noise=NoiseModel(bit_flip_probability=0.1))
+>>> s.apply_X_gate(0)
+>>> result = simulate_noisy_evolution(s)
+>>> print(result.ideal_probabilities, np.round(result.noisy_probabilities, 3))
+[0. 1.] [0.1 0.9]
+
+@ EvolutionStatistics.show_table | Output statistics
+EvolutionStatistics.show_table(max_rows=16)
+
+Show the result as a table, with one row for each basis state.
+
+Parameters
+----------
+max_rows : int, optional
+    The most rows to show, at least 1. The most likely states are kept and the others are added up in one last row.
+
+Examples
+--------
+>>> s = State(1, noise=NoiseModel(bit_flip_probability=0.1))
+>>> s.apply_X_gate(0)
+>>> simulate_noisy_evolution(s).show_table()
+Noisy evolution: output statistics
+Method: Density matrix (exact calculation)
+Fidelity: 90.00% (closeness to the ideal state; 100% = identical)
+Purity: 0.820 (1 = pure state; 0.5 = fully mixed)
+<BLANKLINE>
+State  Ideal    With noise  Change    Detector reads
+─────  ───────  ──────────  ────────  ──────────────
+|0⟩    0.00%    10.00%      ▲ +10.00  10.00%
+|1⟩    100.00%  90.00%      ▼ −10.00  90.00%
+<BLANKLINE>
+State: one bit per qubit, starting with qubit 0
+Ideal: chance of this state without noise
+With noise: exact chance of this state with noise
+Change: with noise minus ideal, in percentage points
+Detector reads: chance of reading this result, with readout errors
+
+@ State.compute_density_matrix | Density matrix and purity
+State.compute_density_matrix(shots=None)
+
+Compute the density matrix of the circuit.
+
+Parameters
+----------
+shots : int, optional
+    Without it, the result is |ψ⟩⟨ψ| for the current state. With a number, the circuit is run that many times with its noise and the results are averaged.
+
+Returns
+-------
+rho : ndarray of complex, shape (2**n_qubits, 2**n_qubits)
+    The density matrix.
+
+Examples
+--------
+>>> s = State(1)
+>>> s.apply_H_gate(0)
+>>> print(np.round(s.compute_density_matrix().real, 3))
+[[0.5 0.5]
+ [0.5 0.5]]
+
+@ State.purity | Density matrix and purity
+State.purity(rho)
+
+Compute how pure a density matrix is, Tr(ρ²).
+
+Parameters
+----------
+rho : ndarray, shape (d, d)
+    A density matrix. It does not have to come from this State.
+
+Returns
+-------
+purity : float
+    1 for a pure state; 1/d when nothing is known about the state.
+
+Examples
+--------
+>>> print(State(1).purity(np.eye(2) / 2))
+0.5
+
+=== Error correction on a circuit
+@ State.protect_qubits | Error correction on your circuit
+State.protect_qubits(code, qubits=None)
+
+Keep qubits of the circuit in an error correction code.
+
+Each one is stored in three qubits. After every gate its noise acts on all three, the syndrome is read and the error it points to is corrected. The gates of the code are ideal.
+
+Parameters
+----------
+code : BitFlipCode or PhaseFlipCode
+    The code to use.
+qubits : int or list of int, optional
+    The qubits to protect. By default, all of them.
+
+Returns
+-------
+state : State
+    The same circuit, so calls can be chained.
+
+Raises
+------
+ValueError
+    If a qubit does not exist, or if the circuit already has gates.
+
+Examples
+--------
+>>> noise = NoiseModel(bit_flip_probability=0.05)
+>>> plain = State(1, noise=noise)
+>>> plain.apply_X_gate(0)
+>>> coded = State(1, noise=noise).protect_qubits(BitFlipCode())
+>>> coded.apply_X_gate(0)
+>>> print(round(simulate_noisy_evolution(plain).fidelity, 4))
+0.95
+>>> print(round(simulate_noisy_evolution(coded).fidelity, 4))
+0.9927
+
+See Also
+--------
+State.apply_error, compare_protection
+
+@ State.apply_error | Error correction on your circuit
+State.apply_error(error, qubit)
+
+Place an error on a qubit, to see whether the code corrects it.
+
+It works on ideal circuits too. In simulate_noisy_evolution the ideal circuit is the one without this error.
+
+Parameters
+----------
+error : str
+    Three letters from I, X, Y and Z, one for each of the three qubits of the code. "IXI" is a bit flip on the middle one. A qubit without a code gets only the first letter that is not I.
+qubit : int
+    The qubit of the circuit.
+
+Raises
+------
+ValueError
+    If the error does not have three valid letters, or the qubit does not exist.
+
+Examples
+--------
+>>> s = State(1).protect_qubits(BitFlipCode())
+>>> s.apply_X_gate(0)
+>>> s.apply_error("IXI", 0)
+>>> result = simulate_noisy_evolution(s)
+>>> found = result.syndrome_results[0]["probabilities"]
+>>> print(max(found, key=found.get), round(result.fidelity, 3))
+11 1.0
+
+@ compare_protection | Protected and unprotected
+compare_protection(input_states=None, error_probabilities=(0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5), qubits=None, error_types=("Bit flip", "Phase flip", "Depolarizing"))
+
+Compare no code, the bit-flip code and the phase-flip code at several noise levels.
+
+Parameters
+----------
+input_states : State, or list of array_like, optional
+    A circuit: the errors then happen after every gate of it, and errors placed with apply_error are left out. Or one or more single-qubit states: the errors then happen once, between encoding and correction. By default, the average over six states, which equals the average over all single-qubit states.
+error_probabilities : sequence of float, optional
+    The noise levels, from 0 to 1.
+qubits : int or list of int, optional
+    For a circuit, the qubits to protect. By default, those chosen with protect_qubits, or all of them.
+error_types : sequence of str, optional
+    Which kinds of error to try, from "Bit flip", "Phase flip" and "Depolarizing".
+
+Returns
+-------
+comparison : ProtectionComparison
+    The fidelities, ready to be shown as a table.
+
+Raises
+------
+ValueError
+    If a probability, an input state or an error type is not allowed.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> comparison = compare_protection(s, [0.01, 0.1], error_types=["Bit flip"])
+>>> for name, values in comparison.fidelities["Bit flip"].items():
+...     print(name, np.round(values, 4))
+Unprotected [0.9706 0.756 ]
+Bit-flip code [0.9991 0.9206]
+Phase-flip code [0.9169 0.5671]
+
+@ ProtectionComparison | Protected and unprotected
+ProtectionComparison(error_probabilities, fidelities, n_input_states, protected_qubits=None)
+
+The result of compare_protection.
+
+You do not create it yourself. Print it, or call show_table.
+
+Parameters
+----------
+error_probabilities : ndarray
+    The noise levels.
+fidelities : dict
+    fidelities[error type][code name] is an array with one value for each noise level. The code names are "Unprotected", "Bit-flip code" and "Phase-flip code".
+n_input_states : int or None
+    How many states were given; None for the average over all states or for a circuit.
+protected_qubits : list of int, optional
+    The protected qubits, when a circuit was given.
+
+Examples
+--------
+>>> comparison = compare_protection([1, 0], [0.1])
+>>> print(np.round(comparison.fidelities["Bit flip"]["Bit-flip code"], 3))
+[0.972]
+
+@ ProtectionComparison.show_table | Protected and unprotected
+ProtectionComparison.show_table()
+
+Show the fidelities as a table.
+
+▲ marks values better than without a code, ▼ marks worse ones.
+
+Examples
+--------
+>>> compare_protection([1, 0], [0.01, 0.1], error_types=["Bit flip"]).show_table()
+Protected and unprotected qubit
+<BLANKLINE>
+Bit flip errors
+Error probability  Unprotected  Bit-flip code  Phase-flip code
+─────────────────  ───────────  ─────────────  ───────────────
+1.00%              99.00%       99.97% ▲       100.00% ▲
+10.00%             90.00%       97.20% ▲       100.00% ▲
+<BLANKLINE>
+Values: fidelity between input and output, averaged over 1 given input state(s)
+▲ better than unprotected, ▼ worse than unprotected
+Error probability: chance of an error on each data qubit; the gates of the code are ideal
+
+@ demonstrate_errors | Which errors each code corrects
+demonstrate_errors(errors=DEMONSTRATED_ERRORS, circuit=None, qubit=0)
+
+Try errors one by one and see which ones each code corrects.
+
+Parameters
+----------
+errors : list of str, optional
+    The errors to try, with three letters each. By default, 13 errors that show every case.
+circuit : State, optional
+    A circuit; each error is placed at its end, without other noise. By default, each error is tried on six different single-qubit states and the worst result is kept.
+qubit : int, optional
+    With a circuit, the qubit that gets the error.
+
+Returns
+-------
+demonstration : ErrorDemonstration
+    The syndrome, the correction, the fidelity and the verdict for each error and code.
+
+Examples
+--------
+>>> for row in demonstrate_errors(["XII", "ZII", "XXI"]).rows:
+...     print(row["error"], [result["verdict"] for result in row["results"]])
+XII ['Corrected', 'Not corrected']
+ZII ['Not corrected', 'Corrected']
+XXI ['Not corrected', 'No damage']
+
+@ ErrorDemonstration | Which errors each code corrects
+ErrorDemonstration(codes, rows, circuit_qubit=None)
+
+The result of demonstrate_errors.
+
+You do not create it yourself. Print it, or call show_table.
+
+Parameters
+----------
+codes : list of str
+    The names of the codes.
+rows : list of dict
+    One for each error: "error", and "results" with one dict for each code. That dict has "syndrome", "correction", "worst_fidelity" and "verdict": "Corrected", "No damage" or "Not corrected".
+circuit_qubit : int, optional
+    The qubit that got the errors, when a circuit was given.
+
+Examples
+--------
+>>> print(demonstrate_errors(["IXI"]).rows[0]["results"][0]["syndrome"])
+11
+
+@ ErrorDemonstration.show_table | Which errors each code corrects
+ErrorDemonstration.show_table()
+
+Show the errors as one table for each code.
+
+Examples
+--------
+>>> demonstrate_errors(["XII", "ZII"]).show_table()
+Which errors can each code correct?
+<BLANKLINE>
+Bit-flip code
+Error  Meaning          Syndrome  Correction    Worst fidelity  Result
+─────  ───────────────  ────────  ────────────  ──────────────  ───────────────
+XII    bit flip on 0    10        X on qubit 0  100.00%         ✓ Corrected
+ZII    phase flip on 0  00        none          0.00%           ✗ Not corrected
+<BLANKLINE>
+Phase-flip code
+Error  Meaning          Syndrome  Correction    Worst fidelity  Result
+─────  ───────────────  ────────  ────────────  ──────────────  ───────────────
+XII    bit flip on 0    00        none          0.00%           ✗ Not corrected
+ZII    phase flip on 0  10        Z on qubit 0  100.00%         ✓ Corrected
+<BLANKLINE>
+Error: I = nothing, X = bit flip, Z = phase flip, Y = both; one letter per data qubit
+Worst fidelity: the lowest over all input states; 100% = always recovered
+No damage: the error does not change the encoded state, so there is nothing to correct
+
+=== Error correction codes
+@ BitFlipCode | Bit-flip and phase-flip codes
+BitFlipCode()
+
+The 3-qubit code that corrects one bit flip (X error).
+
+It works on a circuit of five qubits: q0, q1 and q2 hold the data, q3 and q4 are helpers for the syndrome.
+
+Attributes
+----------
+name : str
+    "Bit-flip code".
+correction_gate : str
+    The gate that undoes the error: "X".
+corrected_qubits : dict
+    For each syndrome, the qubit to correct: 00 → None, 10 → 0, 11 → 1, 01 → 2.
+data_qubits : list of int
+    [0, 1, 2].
+syndrome_qubits : list of int
+    [3, 4].
+
+Examples
+--------
+>>> run = run_error_correction(BitFlipCode(), [0.6, 0.8], error="XII")
+>>> print(run["syndrome"], round(run["fidelity"], 3))
+10 1.0
+
+See Also
+--------
+PhaseFlipCode, run_error_correction, State.protect_qubits
+
+@ PhaseFlipCode | Bit-flip and phase-flip codes
+PhaseFlipCode()
+
+The 3-qubit code that corrects one phase flip (Z error).
+
+It has the same steps as BitFlipCode, with an H on each data qubit around them, because H turns a phase flip into a bit flip.
+
+Attributes
+----------
+name : str
+    "Phase-flip code".
+correction_gate : str
+    The gate that undoes the error: "Z".
+
+Examples
+--------
+>>> run = run_error_correction(PhaseFlipCode(), [0.6, 0.8], error="IIZ")
+>>> print(run["syndrome"], round(run["fidelity"], 3))
+01 1.0
+
+@ BitFlipCode.encode | Error correction step by step
+BitFlipCode.encode(state)
+
+Spread the state of q0 over q0, q1 and q2.
+
+α|0⟩ + β|1⟩ becomes α|000⟩ + β|111⟩. PhaseFlipCode has the same method and gives α|+++⟩ + β|−−−⟩.
+
+Parameters
+----------
+state : State
+    A circuit of 5 qubits with the data in q0 and the others in |0⟩. It is changed.
+
+Examples
+--------
+>>> s = State(5, noise=NoiseModel())
+>>> s.initialize_state([1, 0, 0, 0, 0])
+>>> BitFlipCode().encode(s)
+>>> print(s.sample())
+[1, 1, 1, 0, 0]
+
+See Also
+--------
+BitFlipCode.extract_syndrome, BitFlipCode.correct, BitFlipCode.decode
+
+@ BitFlipCode.extract_syndrome | Error correction step by step
+BitFlipCode.extract_syndrome(state)
+
+Compare the data qubits and read the two helpers.
+
+The first bit tells whether q0 and q1 differ, the second whether q1 and q2 differ. Nothing about the stored state is revealed.
+
+Parameters
+----------
+state : State
+    An encoded circuit of 5 qubits, with q3 and q4 in |0⟩. It is changed.
+
+Returns
+-------
+syndrome : str
+    "00", "10", "11" or "01".
+
+Examples
+--------
+>>> code, s = BitFlipCode(), State(5, noise=NoiseModel())
+>>> code.encode(s)
+>>> s.apply_X_gate(1)
+>>> print(code.extract_syndrome(s))
+11
+
+@ BitFlipCode.correct | Error correction step by step
+BitFlipCode.correct(state, syndrome)
+
+Undo the error the syndrome points to.
+
+Parameters
+----------
+state : State
+    The circuit. It is changed if there is something to correct.
+syndrome : str
+    The result of extract_syndrome.
+
+Returns
+-------
+qubit : int or None
+    The corrected qubit, or None if the syndrome is "00".
+
+Examples
+--------
+>>> code, s = BitFlipCode(), State(5, noise=NoiseModel())
+>>> code.encode(s)
+>>> s.apply_X_gate(1)
+>>> print(code.correct(s, code.extract_syndrome(s)))
+1
+
+@ BitFlipCode.decode | Error correction step by step
+BitFlipCode.decode(state)
+
+Bring the stored state back to q0.
+
+It undoes encode, so q1 and q2 return to |0⟩ if the correction was right.
+
+Parameters
+----------
+state : State
+    The encoded circuit. It is changed.
+
+Examples
+--------
+>>> code, s = BitFlipCode(), State(5, noise=NoiseModel())
+>>> s.initialize_state([1, 0, 0, 0, 0])
+>>> code.encode(s)
+>>> code.decode(s)
+>>> print(s.sample())
+[1, 0, 0, 0, 0]
+
+@ BitFlipCode.change_basis | Error correction step by step
+BitFlipCode.change_basis(state)
+
+Switch between the Z and X bases of the data qubits.
+
+The bit-flip code does nothing here. The phase-flip code applies H to q0, q1 and q2. It is the only difference between the two codes, and the other methods call it by themselves.
+
+Parameters
+----------
+state : State
+    A circuit of 5 qubits.
+
+Examples
+--------
+>>> s = State(5)
+>>> PhaseFlipCode().change_basis(s)
+>>> print([operation["gate"] for operation in s.circuit])
+['H', 'H', 'H']
+
+@ BitFlipCode.error_responses | Error correction on your circuit
+BitFlipCode.error_responses()
+
+Find what remains of every possible error after correction.
+
+It runs the whole code for all the 64 combinations of I, X, Y and Z on three qubits. The answer is kept, so only the first call takes time.
+
+Returns
+-------
+syndromes : ndarray of str, shape (64,)
+    The syndrome of each combination, in the order III, IIX, IIY, IIZ, IXI, …
+responses : ndarray of complex, shape (64, 2, 2)
+    The matrix that is left on the stored qubit; the identity means fully corrected, up to a sign or phase.
+
+Examples
+--------
+>>> syndromes, responses = BitFlipCode().error_responses()
+>>> print(syndromes[1], np.round(responses[1].real, 3).tolist())
+01 [[1.0, 0.0], [0.0, 1.0]]
+
+@ BitFlipCode.logical_channels | Error correction on your circuit
+BitFlipCode.logical_channels(data_channels)
+
+Compute the noise that is left on the stored qubit after one correction.
+
+This is what protect_qubits uses. It is exact and makes it possible to protect a circuit without simulating all the extra qubits.
+
+Parameters
+----------
+data_channels : list of 3 lists of channels
+    For each of the three qubits, the noise channels that act on it, each given as a list of 2 × 2 Kraus operators.
+
+Returns
+-------
+channels : dict
+    For each syndrome, the Kraus operators on the stored qubit.
+
+Examples
+--------
+>>> channels = BitFlipCode().logical_channels([[bit_flip(0.1)]] * 3)
+>>> print({syndrome: round(float(np.trace(sum(K.conj().T @ K for K in operators)).real / 2), 3)
+...        for syndrome, operators in channels.items()})
+{'00': 0.73, '10': 0.09, '11': 0.09, '01': 0.09}
+
+@ run_error_correction | Bit-flip and phase-flip codes
+run_error_correction(code, input_state, error="III", gate_noise=None)
+
+Run one code from start to end on a single-qubit state.
+
+The steps are encoding, the error, syndrome, correction and decoding.
+
+Parameters
+----------
+code : BitFlipCode or PhaseFlipCode
+    The code to use.
+input_state : array_like, shape (2,)
+    The two amplitudes of the state to protect. They are normalised for you.
+error : str, optional
+    Three letters from I, X, Y and Z, one for each data qubit. "XII" is a bit flip on q0.
+gate_noise : NoiseModel, optional
+    Noise for the gates of the code itself. By default they are ideal. With noise, the result is random and changes from run to run.
+
+Returns
+-------
+run : dict
+    A dictionary with the keys below.
+run["error"] : str
+    The error that was applied.
+run["syndrome"] : str
+    The two bits read from the helpers.
+run["corrected_qubit"] : int or None
+    The qubit that was corrected.
+run["output_density_matrix"] : ndarray, shape (2, 2)
+    The decoded qubit.
+run["fidelity"] : float
+    How close it is to the input; 1 means recovered.
+
+Raises
+------
+ValueError
+    If the error does not have three valid letters, or the input does not have two amplitudes.
+
+Examples
+--------
+>>> run = run_error_correction(BitFlipCode(), [0.6, 0.8j], error="IXI")
+>>> print(run["syndrome"], run["corrected_qubit"], round(run["fidelity"], 3))
+11 1 1.0
+
+See Also
+--------
+run_unprotected, random_input_state
+
+@ run_unprotected | Protected and unprotected
+run_unprotected(input_state, error="I")
+
+Apply an error to one bare qubit, without a code.
+
+Parameters
+----------
+input_state : array_like, shape (2,)
+    The two amplitudes. They are normalised for you.
+error : str, optional
+    One letter: I, X, Y or Z.
+
+Returns
+-------
+fidelity : float
+    How close the result is to the input.
+
+Raises
+------
+ValueError
+    If the error is not one valid letter, or the input does not have two amplitudes.
+
+Examples
+--------
+>>> print(round(run_unprotected([1, 0], "X"), 3), round(run_unprotected([1, 0], "Z"), 3))
+0.0 1.0
+
+@ random_input_state | Bit-flip and phase-flip codes
+random_input_state()
+
+Give a random state of one qubit.
+
+All the points of the Bloch sphere are equally likely.
+
+Returns
+-------
+state : ndarray of complex, shape (2,)
+    The normalised amplitudes.
+
+Examples
+--------
+>>> state = random_input_state()
+>>> print(np.isclose(np.linalg.norm(state), 1))
+True
+
+=== Analysis and tomography
+@ reduced_density_matrix | Reduced density matrix
+reduced_density_matrix(state, qubits)
+
+Give the state of some qubits on their own.
+
+The other qubits are averaged out with a partial trace.
+
+Parameters
+----------
+state : array_like, shape (2**n,) or (2**n, 2**n)
+    A state vector or a density matrix.
+qubits : int or list of int
+    The qubits to keep, in the order wanted in the result.
+
+Returns
+-------
+rho : ndarray of complex, shape (2**k, 2**k)
+    The density matrix of the k qubits kept.
+
+Raises
+------
+ValueError
+    If a qubit is repeated or does not exist.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> print(np.round(reduced_density_matrix(s.state, 0).real, 3))
+[[0.5 0. ]
+ [0.  0.5]]
+
+@ vonNeumann_entropy | Von Neumann entropy
+vonNeumann_entropy(state)
+
+Measure how mixed a state is, −Tr(ρ ln ρ).
+
+Parameters
+----------
+state : array_like, shape (2**n,) or (2**n, 2**n)
+    A state vector or a density matrix.
+
+Returns
+-------
+entropy : float
+    0 for a pure state, at most n · ln 2. The natural logarithm is used.
+
+Examples
+--------
+>>> print(round(float(vonNeumann_entropy(np.eye(2) / 2)), 4))
+0.6931
+
+@ bloch_vector | Bloch sphere
+bloch_vector(state)
+
+Give the point of a qubit on the Bloch sphere.
+
+Parameters
+----------
+state : array_like, shape (2,) or (2, 2)
+    A single-qubit vector or density matrix.
+
+Returns
+-------
+vector : ndarray of float, shape (3,)
+    The averages ⟨X⟩, ⟨Y⟩ and ⟨Z⟩. Its length is 1 for a pure state and shorter for a mixed one.
+
+Raises
+------
+ValueError
+    If the state has more than one qubit. Use reduced_density_matrix first.
+
+Examples
+--------
+>>> print(bloch_vector([1, 0]))
+[0. 0. 1.]
+
+@ pauli_covariance_matrix | Covariance matrix
+pauli_covariance_matrix(state)
+
+Compute how the X, Y and Z results of the qubits are correlated.
+
+Parameters
+----------
+state : array_like, shape (2**n,) or (2**n, 2**n)
+    A state vector or a density matrix.
+
+Returns
+-------
+covariance : ndarray of float, shape (3n, 3n)
+    The rows and columns are X, Y, Z of qubit 0, then of qubit 1, and so on.
+
+Examples
+--------
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> covariance = pauli_covariance_matrix(s.state)
+>>> print(np.diag(np.round(covariance[:3, 3:], 3)))
+[ 1. -1.  1.]
+
+@ density_matrix_select_qubits | Density matrix and purity
+density_matrix_select_qubits(qubits, probabilities)
+
+Mix several states with given probabilities.
+
+It describes a source that prepares one of the states at random, Σ pₖ |ψₖ⟩⟨ψₖ|.
+
+Parameters
+----------
+qubits : list of array_like
+    The state vectors. They are normalised for you.
+probabilities : list of float
+    The chance of each state. They must add up to 1.
+
+Returns
+-------
+rho : ndarray of complex
+    The density matrix of the mixture.
+
+Raises
+------
+ValueError
+    If the lists have different lengths, or the probabilities are negative or do not add up to 1.
+
+Examples
+--------
+>>> print(density_matrix_select_qubits([[1, 0], [0, 1]], [0.75, 0.25]).real)
+[[0.75 0.  ]
+ [0.   0.25]]
+
+@ fidelity | Fidelity
+fidelity(state1, state2)
+
+Compare two states.
+
+Parameters
+----------
+state1 : array_like, shape (2**n,) or (2**n, 2**n)
+    A state vector or a density matrix.
+state2 : array_like, shape (2**n,) or (2**n, 2**n)
+    The state to compare with, on the same number of qubits.
+
+Returns
+-------
+fidelity : float
+    1 if the states are the same, 0 if they are perfectly distinguishable.
+
+Examples
+--------
+>>> plus = [np.sqrt(0.5), np.sqrt(0.5)]
+>>> print(round(float(fidelity([1, 0], plus)), 3))
+0.5
+
+@ state_tomography_1_qubit | State tomography
+state_tomography_1_qubit(state, shots=1000)
+
+Measure copies of one qubit and rebuild its density matrix.
+
+Parameters
+----------
+state : array_like, shape (2,) or (2, 2)
+    The state to measure.
+shots : int, optional
+    Measurements for each of the 3 bases.
+
+Returns
+-------
+rho : ndarray of complex, shape (2, 2)
+    The reconstructed density matrix.
+
+Raises
+------
+ValueError
+    If the state does not have exactly 1 qubit.
+
+Examples
+--------
+>>> np.random.seed(0)
+>>> rho = state_tomography_1_qubit([1, 0], shots=5000)
+>>> print(float(fidelity([1, 0], rho)) > 0.99)
+True
+
+@ state_tomography_2_qubits | State tomography
+state_tomography_2_qubits(state, shots=1000)
+
+Measure copies of two qubits and rebuild their density matrix.
+
+Parameters
+----------
+state : array_like, shape (4,) or (4, 4)
+    The state to measure.
+shots : int, optional
+    Measurements for each of the 9 bases.
+
+Returns
+-------
+rho : ndarray of complex, shape (4, 4)
+    The reconstructed density matrix.
+
+Raises
+------
+ValueError
+    If the state does not have exactly 2 qubits.
+
+Examples
+--------
+>>> np.random.seed(0)
+>>> s = State(2)
+>>> s.apply_H_gate(0)
+>>> s.apply_CNOT_gate(0)
+>>> rho = state_tomography_2_qubits(s.state, shots=5000)
+>>> print(float(fidelity(s.state, rho)) > 0.97)
+True
+
+@ measure_in_basis | State tomography
+measure_in_basis(state, basis, shots)
+
+Measure many copies of a state in one basis.
+
+Parameters
+----------
+state : array_like, shape (2**n,) or (2**n, 2**n)
+    The state to measure.
+basis : str
+    One letter, X, Y or Z, for each qubit, such as "XZ".
+shots : int
+    Number of copies, at least 1.
+
+Returns
+-------
+counts : ndarray of int, shape (2**n,)
+    How many times each result came out, in the order 0…00, 0…01, …
+
+Raises
+------
+ValueError
+    If the basis does not have one letter for each qubit, or shots is below 1.
+
+Examples
+--------
+>>> print(measure_in_basis([1, 0], "Z", 100))
+[100   0]
+
+@ measure_all_bases | State tomography
+measure_all_bases(state, shots)
+
+Measure a state in every combination of the X, Y and Z bases.
+
+Parameters
+----------
+state : array_like, shape (2**n,) or (2**n, 2**n)
+    The state to measure.
+shots : int
+    Number of copies for each basis.
+
+Returns
+-------
+counts : dict
+    For each basis, such as "XZ", the counts from measure_in_basis.
+
+Examples
+--------
+>>> counts = measure_all_bases([1, 0], 100)
+>>> print(list(counts), counts["Z"])
+['X', 'Y', 'Z'] [100   0]
+
+@ reconstruct_density_matrix | State tomography
+reconstruct_density_matrix(counts)
+
+Rebuild a density matrix from measurement counts.
+
+Parameters
+----------
+counts : dict
+    The counts for every basis, as given by measure_all_bases.
+
+Returns
+-------
+rho : ndarray of complex, shape (2**n, 2**n)
+    The closest valid density matrix to the measured averages.
+
+Examples
+--------
+>>> counts = {"X": np.array([50, 50]), "Y": np.array([50, 50]), "Z": np.array([100, 0])}
+>>> print(np.round(reconstruct_density_matrix(counts).real, 3))
+[[1. 0.]
+ [0. 0.]]
+
+@ tomography_errors | Measurements and accuracy
+tomography_errors(state, shots_values, repeats=30)
+
+See how the reconstruction improves with more measurements.
+
+Parameters
+----------
+state : array_like
+    A state of 1 or 2 qubits, as a vector or a density matrix.
+shots_values : sequence of int
+    The numbers of shots to try, for each basis.
+repeats : int, optional
+    How many tomographies to average for each number of shots.
+
+Returns
+-------
+errors : ndarray of float
+    The mean of 1 − fidelity for each number of shots.
+
+Raises
+------
+ValueError
+    If the state does not have 1 or 2 qubits.
+
+Examples
+--------
+>>> np.random.seed(0)
+>>> errors = tomography_errors([np.sqrt(0.5), np.sqrt(0.5)], [10, 1000])
+>>> print(bool(errors[1] < errors[0]))
+True
+
+@ projection | Density matrix and purity
+projection(state)
+
+Build the projector |ψ⟩⟨ψ| on a state.
+
+For a pure state it is also its density matrix.
+
+Parameters
+----------
+state : array_like, shape (d,)
+    The amplitudes. They are normalised for you.
+
+Returns
+-------
+projector : ndarray of complex, shape (d, d)
+    The projector.
+
+Examples
+--------
+>>> print(projection([1, 1]).real.round(3))
+[[0.5 0.5]
+ [0.5 0.5]]
+
+@ mle_projection | State tomography
+mle_projection(rho)
+
+Replace an unphysical estimate with the closest valid density matrix.
+
+Random errors in tomography can give small negative probabilities. They are set to 0 and the difference is shared between the others.
+
+Parameters
+----------
+rho : array_like, shape (d, d)
+    The estimated matrix.
+
+Returns
+-------
+rho : ndarray of complex, shape (d, d)
+    A matrix with trace 1 and no negative eigenvalue.
+
+Examples
+--------
+>>> print(np.round(mle_projection(np.diag([1.1, -0.1])).real, 3))
+[[1. 0.]
+ [0. 0.]]
+
+@ to_density_matrix | Density matrix and purity
+to_density_matrix(state)
+
+Turn a state vector into a density matrix.
+
+A density matrix is returned as it is. The analysis functions use it to accept both forms.
+
+Parameters
+----------
+state : array_like, shape (2**n,) or (2**n, 2**n)
+    A state vector or a density matrix.
+
+Returns
+-------
+rho : ndarray of complex, shape (2**n, 2**n)
+    The density matrix.
+
+Raises
+------
+ValueError
+    If the size is not a power of 2, or the matrix is not square.
+
+Examples
+--------
+>>> print(to_density_matrix([0, 1]).real)
+[[0. 0.]
+ [0. 1.]]
+
+@ number_of_qubits | Reduced density matrix
+number_of_qubits(rho)
+
+Tell how many qubits a density matrix describes.
+
+Parameters
+----------
+rho : ndarray, shape (2**n, 2**n)
+    A density matrix.
+
+Returns
+-------
+n : int
+    The number of qubits.
+
+Examples
+--------
+>>> print(number_of_qubits(np.eye(8) / 8))
+3
+
+@ kron_all | Custom and controlled-U gates
+kron_all(matrices)
+
+Combine matrices with the tensor product, from left to right.
+
+Parameters
+----------
+matrices : list of ndarray
+    One matrix for each qubit, or group of qubits.
+
+Returns
+-------
+matrix : ndarray
+    The tensor product. Its size is the product of the sizes.
+
+Examples
+--------
+>>> print(kron_all([X_gate(), np.eye(2)]).astype(int))
+[[0 0 1 0]
+ [0 0 0 1]
+ [1 0 0 0]
+ [0 1 0 0]]
+
+@ matrix_sqrt | Fidelity
+matrix_sqrt(matrix)
+
+Compute the square root of a positive matrix.
+
+Parameters
+----------
+matrix : ndarray, shape (d, d)
+    A Hermitian matrix. Small negative eigenvalues are treated as 0.
+
+Returns
+-------
+root : ndarray, shape (d, d)
+    The matrix whose square is the given one.
+
+Examples
+--------
+>>> print(matrix_sqrt(np.diag([4.0, 9.0])))
+[[2. 0.]
+ [0. 3.]]
+
+=== Gate matrices and tools
+@ X_gate | Single-qubit gates
+X_gate()
+
+The matrix of the X gate, a bit flip.
+
+Returns
+-------
+gate : ndarray, shape (2, 2)
+    The matrix.
+
+Examples
+--------
+>>> print(X_gate())
+[[0 1]
+ [1 0]]
+
+@ Y_gate | Single-qubit gates
+Y_gate()
+
+The matrix of the Y gate, a bit flip together with a phase flip.
+
+Returns
+-------
+gate : ndarray, shape (2, 2)
+    The matrix.
+
+Examples
+--------
+>>> print(Y_gate())
+[[ 0.+0.j -0.-1.j]
+ [ 0.+1.j  0.+0.j]]
+
+@ Z_gate | Single-qubit gates
+Z_gate()
+
+The matrix of the Z gate, a phase flip.
+
+Returns
+-------
+gate : ndarray, shape (2, 2)
+    The matrix.
+
+Examples
+--------
+>>> print(Z_gate())
+[[ 1  0]
+ [ 0 -1]]
+
+@ H_gate | Single-qubit gates
+H_gate()
+
+The matrix of the Hadamard gate.
+
+Returns
+-------
+gate : ndarray, shape (2, 2)
+    The matrix.
+
+Examples
+--------
+>>> print(np.round(H_gate(), 3))
+[[ 0.707  0.707]
+ [ 0.707 -0.707]]
+
+@ S_gate | Single-qubit gates
+S_gate()
+
+The matrix of the S gate, a quarter-turn phase on |1⟩.
+
+Returns
+-------
+gate : ndarray, shape (2, 2)
+    The matrix.
+
+Examples
+--------
+>>> print(S_gate())
+[[1.+0.j 0.+0.j]
+ [0.+0.j 0.+1.j]]
+
+@ T_gate | Single-qubit gates
+T_gate()
+
+The matrix of the T gate, an eighth-turn phase on |1⟩.
+
+Returns
+-------
+gate : ndarray, shape (2, 2)
+    The matrix.
+
+Examples
+--------
+>>> print(np.round(T_gate(), 3))
+[[1.   +0.j    0.   +0.j   ]
+ [0.   +0.j    0.707+0.707j]]
+
+@ is_valid_gate | Gate tools
+is_valid_gate(gate)
+
+Check that a matrix is unitary, so it can be used as a gate.
+
+Parameters
+----------
+gate : ndarray, shape (d, d)
+    The matrix to check.
+
+Returns
+-------
+valid : bool
+    True if gate · gate† is the identity.
+
+Examples
+--------
+>>> print(is_valid_gate(H_gate()), is_valid_gate(np.ones((2, 2))))
+True False
+
+@ is_valid_state | Qubits and states
+is_valid_state(state)
+
+Check that the probabilities of a state add up to 1.
+
+It also prints the sum it found.
+
+Parameters
+----------
+state : array_like
+    The amplitudes.
+
+Returns
+-------
+valid : bool
+    True if the sum is 1.
+
+Examples
+--------
+>>> valid = is_valid_state([1, 1])
+2
+>>> print(valid)
+False
+
+@ apply_gate | Single-qubit gates
+apply_gate(state, gate)
+
+Multiply a state vector by a gate matrix.
+
+For gates in a circuit use the methods of State.
+
+Parameters
+----------
+state : ndarray, shape (d,)
+    The amplitudes.
+gate : ndarray, shape (d, d)
+    The matrix.
+
+Returns
+-------
+new_state : ndarray, shape (d,)
+    The amplitudes after the gate.
+
+Examples
+--------
+>>> print(apply_gate(np.array([1, 0]), X_gate()))
+[0 1]
+
+@ to_polar | Bloch sphere
+to_polar(state)
+
+Give the angles of a qubit on the Bloch sphere.
+
+Parameters
+----------
+state : array_like, shape (2,)
+    The two amplitudes, normalised.
+
+Returns
+-------
+theta : float
+    Angle from |0⟩, in radians: 0 for |0⟩, π for |1⟩.
+phi : float
+    Phase of |1⟩ relative to |0⟩, in radians.
+omega : float
+    Global phase, in radians. It has no measurable effect.
+
+Examples
+--------
+>>> theta, phi, omega = to_polar([np.sqrt(0.5), 1j * np.sqrt(0.5)])
+>>> print(round(float(theta), 4), round(float(phi), 4), round(float(omega), 4))
+1.5708 1.5708 0.0
+
+@ computational_to_plus_minus | Bloch sphere
+computational_to_plus_minus(state)
+
+Write a qubit in the |+⟩, |−⟩ basis.
+
+Parameters
+----------
+state : array_like, shape (2,)
+    The amplitudes of |0⟩ and |1⟩.
+
+Returns
+-------
+amplitudes : ndarray, shape (2,)
+    The amplitudes of |+⟩ and |−⟩.
+
+Examples
+--------
+>>> print(np.round(computational_to_plus_minus([1, 0]), 3))
+[0.707 0.707]
+
+@ plus_minus_to_computational | Bloch sphere
+plus_minus_to_computational(state)
+
+Write a qubit in the usual |0⟩, |1⟩ basis.
+
+It is the inverse of computational_to_plus_minus.
+
+Parameters
+----------
+state : array_like, shape (2,)
+    The amplitudes of |+⟩ and |−⟩.
+
+Returns
+-------
+amplitudes : ndarray, shape (2,)
+    The amplitudes of |0⟩ and |1⟩.
+
+Examples
+--------
+>>> print(np.round(plus_minus_to_computational([1, 0]), 3))
+[0.707 0.707]
+
+@ compute_determinant | Gate tools
+compute_determinant(gate)
+
+Compute the determinant of a matrix.
+
+For a gate its absolute value is always 1.
+
+Parameters
+----------
+gate : ndarray, shape (d, d)
+    The matrix.
+
+Returns
+-------
+determinant : float or complex
+    The determinant.
+
+Examples
+--------
+>>> print(round(float(compute_determinant(X_gate())), 3))
+-1.0
+
+@ compute_transpose | Gate tools
+compute_transpose(matrix)
+
+Swap the rows and columns of a matrix.
+
+Parameters
+----------
+matrix : ndarray
+    The matrix.
+
+Returns
+-------
+transpose : ndarray
+    The transpose, without complex conjugation.
+
+Examples
+--------
+>>> print(compute_transpose(np.array([[1, 2], [3, 4]])))
+[[1 3]
+ [2 4]]
+
+@ compute_adjoint | Gate tools
+compute_adjoint(matrix)
+
+Compute the adjoint, or conjugate transpose, of a matrix.
+
+For a gate it is the gate that undoes it.
+
+Parameters
+----------
+matrix : ndarray
+    The matrix.
+
+Returns
+-------
+adjoint : ndarray
+    The conjugate transpose.
+
+Examples
+--------
+>>> print(np.allclose(compute_adjoint(S_gate()) @ S_gate(), np.eye(2)))
+True
+
+@ compute_rank | Gate tools
+compute_rank(matrix)
+
+Count the independent rows of a matrix.
+
+A gate always has full rank, because it can be undone.
+
+Parameters
+----------
+matrix : ndarray
+    The matrix.
+
+Returns
+-------
+rank : int
+    The rank.
+
+Examples
+--------
+>>> print(compute_rank(H_gate()), compute_rank(np.ones((2, 2))))
+2 1
+
+@ get_eigen | Gate tools
+get_eigen(gate)
+
+Compute the eigenvalues and eigenvectors of a gate.
+
+An eigenvector is a state the gate changes only by a phase, which is the eigenvalue.
+
+Parameters
+----------
+gate : ndarray, shape (d, d)
+    The matrix.
+
+Returns
+-------
+eigenvalues : ndarray, shape (d,)
+    The eigenvalues.
+eigenvectors : ndarray, shape (d, d)
+    Column k is the eigenvector of eigenvalue k.
+
+Examples
+--------
+>>> eigenvalues, eigenvectors = get_eigen(Z_gate())
+>>> print(eigenvalues.real)
+[ 1. -1.]
+
+@ add_gates | Gate tools
+add_gates(gate_list)
+
+Add matrices element by element.
+
+The sum of gates is usually not a gate; check it with is_valid_gate.
+
+Parameters
+----------
+gate_list : list of ndarray
+    Matrices of the same shape.
+
+Returns
+-------
+total : ndarray
+    The sum.
+
+Examples
+--------
+>>> print(add_gates([X_gate(), Z_gate()]))
+[[ 1  1]
+ [ 1 -1]]
+
+@ multiply_gates | Gate tools
+multiply_gates(gates)
+
+Multiply matrices from left to right.
+
+The last matrix in the list is the one that acts first on a state.
+
+Parameters
+----------
+gates : list of ndarray
+    At least two matrices.
+
+Returns
+-------
+product : ndarray
+    The product.
+
+Examples
+--------
+>>> print(multiply_gates([X_gate(), Z_gate()]))
+[[ 0 -1]
+ [ 1  0]]
+
+@ multiply_constant | Gate tools
+multiply_constant(matrix, constant)
+
+Multiply every element of a matrix by a number.
+
+Parameters
+----------
+matrix : ndarray
+    The matrix.
+constant : float or complex
+    The number.
+
+Returns
+-------
+result : ndarray
+    The scaled matrix.
+
+Examples
+--------
+>>> print(multiply_constant(X_gate(), 2))
+[[0 2]
+ [2 0]]

@@ -1,0 +1,36 @@
+/* 3D view of the architectures (scoped to .a3d). */
+.a3d { --bg:#07090F; --panel:rgba(14,18,28,.94); --line:#1F2635; --fg:#E7EAF2; --muted:#A3ABBE; --accent:#7FB3FF; --drive:#FFB347; --bad:#FF8A8A;
+  position: fixed; inset: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 "IBM Plex Sans", system-ui, sans-serif; color-scheme: dark; overflow: hidden; }
+.a3d * { box-sizing: border-box; }
+.a3d button { font: inherit; color: inherit; cursor: pointer; }
+.a3d button:focus-visible, .a3d a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.a3d .stage { position: absolute; left: 0; right: 0; bottom: 0; top: 250px; }
+.a3d .stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.a3d .labels { position: absolute; inset: 0; pointer-events: none; }
+.a3d .lbl { font: 11px "IBM Plex Mono", monospace; color: var(--fg); background: rgba(7,9,15,.72); border: 1px solid rgba(127,179,255,.25); padding: 2px 6px; border-radius: 4px; white-space: nowrap; transform: translateY(-12px); }
+.a3d .lbl.q { border-color: rgba(255,179,71,.6); font-size: 12px; }
+.a3d .lbl.k { border: 0; background: transparent; color: var(--muted); }
+.a3d .lvl { position: absolute; right: 12px; top: 12px; z-index: 5; }
+.a3d #lvlBtn { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 13.5px; }
+.a3d #lvlList { position: absolute; right: 0; top: 50px; width: 280px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.a3d #lvlList[hidden] { display: none; }
+.a3d #lvlList button { display: flex; justify-content: space-between; gap: 8px; text-align: left; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 4px; background: transparent; font-size: 13.5px; }
+.a3d #lvlList button span { font: 11px "IBM Plex Mono", monospace; color: var(--muted); }
+.a3d #lvlList button[aria-current="true"] { background: #1C2436; }
+.a3d .cap { position: absolute; right: 12px; top: 66px; z-index: 3; font: 12px "IBM Plex Mono", monospace; color: var(--drive); background: rgba(14,18,28,.9); border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; pointer-events: none; }
+.a3d .pill { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 8px 6px 14px; font-size: 13px; color: var(--drive); }
+.a3d .pill[hidden] { display: none; }
+.a3d .pill button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--drive); background: transparent; color: var(--drive); }
+.a3d .block { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.a3d .block[hidden] { display: none; }
+.a3d .block div { max-width: 440px; margin: 16px; text-align: center; background: var(--panel); border: 1px solid var(--bad); border-radius: 12px; padding: 18px 20px; }
+.a3d .block b { display: block; color: var(--bad); margin-bottom: 6px; }
+/* the explanation: a round thought bubble above the drawing, with three dots leading to what it talks about */
+.a3d .bub { position: fixed; left: 0; top: 0; width: min(440px, calc(100vw - 24px)); z-index: 4; background: #F5F1E8; color: #14161F; border-radius: 50%; padding: 22px 48px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none; will-change: transform; }
+.a3d .bub b { display: block; font: 700 16px "Times New Roman", Times, serif; color: #1E3A8A; margin-bottom: 2px; }
+.a3d .bub p { margin: 0; font: 17px/1.4 "Times New Roman", Times, serif; }
+.a3d .tail { position: fixed; left: 0; top: 0; z-index: 4; border-radius: 50%; background: #F5F1E8; box-shadow: 0 4px 12px rgba(0,0,0,.4); pointer-events: none; will-change: transform; }
+.a3d .bub[hidden], .a3d .tail[hidden] { display: none; }
+.a3d .nogl { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--bad); padding: 24px; text-align: center; }
+@media (max-width: 700px) { .a3d .cap { display: none; } .a3d .stage { top: 290px; } }
+

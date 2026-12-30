@@ -1,6 +1,8 @@
-// Runs Python in the browser with Pyodide. The simulator (public/simulator.py) is loaded once;
+// Runs Python in the browser with Pyodide. The simulator (simulator.py) is loaded once;
 // every Run or Debug gets a fresh copy of its namespace, and the Terminal keeps using the namespace
 // of the last Run, so you can inspect its variables.
+
+import simulator from './simulator.py?raw';
 
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
 
@@ -92,9 +94,8 @@ export function loadPython() {
       if (!window.loadPyodide) await loadScript(PYODIDE_URL + 'pyodide.js');
       const py = await window.loadPyodide!({ indexURL: PYODIDE_URL });
       await py.loadPackage('numpy');
-      const src = await (await fetch(import.meta.env.BASE_URL + 'simulator.py')).text();
       const base = py.globals.get('dict')();
-      py.runPython(src, { globals: base });
+      py.runPython(simulator, { globals: base });
       py.runPython(HELPERS, { globals: base });
       return { py, base };
     })();

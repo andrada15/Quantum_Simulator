@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import TopBar from '../components/TopBar';
-import { API, EXAMPLES } from '../data/examples';
+import { EXAMPLES } from '../data/examples';
+import { REFERENCE, REFERENCE_GROUPS, referenceHref, shortSignature } from '../data/reference';
 import { debugPython, loadPython, runPython, runTerminal, type DebugResult } from '../lib/python';
 import { highlight } from '../lib/highlight';
 
@@ -15,6 +16,7 @@ export default function CodePage() {
   const [running, setRunning] = useState(false);
   const [panel, setPanel] = useState(true);
   const [side, setSide] = useState<'examples' | 'functions'>('functions');
+  const [search, setSearch] = useState('');
   const [tab, setTab] = useState<Tab>('output');
   const [note, setNote] = useState<string | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -150,7 +152,7 @@ export default function CodePage() {
               <div className="dock-body">
                 {out?.text && <pre>{out.text}</pre>}
                 {out?.error && <pre className="err">{out.error}</pre>}
-                {!out && !running && <pre className="hint">Press Run (Ctrl + Enter) or Debug (F5). State, NoiseModel, numpy as np and all gate functions are ready to use.</pre>}
+                {!out && !running && <pre className="hint">Press Run (Ctrl + Enter) or Debug (F5). State, NoiseModel, numpy as np, the gate functions and the error correction codes are ready to use.</pre>}
               </div>
             )}
 
@@ -216,10 +218,12 @@ export default function CodePage() {
               ))}
               {side === 'functions' && (
                 <>
-                  {API.map((g) => (
-                    <div key={g.title} className="api" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div className="group-title">{g.title}</div>
-                      {g.items.map(([sig, what]) => <div key={sig}><code>{sig}</code><span>{what}</span></div>)}
+                  <input type="search" className="function-search" aria-label="Search the functions" placeholder="Search a function…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                  <span className="hint">Click a function to see its parameters and an example.</span>
+                  {REFERENCE_GROUPS.map((g) => ({ g, items: REFERENCE.filter((r) => r.group === g && (r.id + ' ' + r.summary).toLowerCase().includes(search.trim().toLowerCase())) })).filter((x) => x.items.length).map(({ g, items }) => (
+                    <div key={g} className="api" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div className="group-title">{g}</div>
+                      {items.map((r) => <div key={r.id}><a href={referenceHref(r.id)}><code>{shortSignature(r)}</code></a><span>{r.summary}</span></div>)}
                     </div>
                   ))}
                   <a href="#docs" style={{ fontSize: 13 }}>Full explanations in Docs</a>

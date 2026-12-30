@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { OutId } from '../data/model';
 import { MAX_SHOTS, SHOT_STEPS, analyse, basisLabels, tomography, tomographyError, type Analysis, type Tomography } from '../lib/analysis';
-import type { Matrix } from '../lib/circuit';
-import { AccuracyChart, Amplitudes, Bars, BlochSphere, DensityPlot, MatrixPlot, fixed } from './Plots';
+import type { Matrix, Readout, Statistics } from '../lib/circuit';
+import CorrectionResults, { type CorrectionRun } from './CorrectionResults';
+import { AccuracyChart, Amplitudes, Bars, BlochSphere, DensityPlot, MatrixPlot, complex, fixed } from './Plots';
+import ReadoutTable from './ReadoutTable';
+import StatisticsTable from './StatisticsTable';
 
-export interface RunData { rho: Matrix; state: { re: number[]; im: number[] }; probs: number[] }
+export interface RunData {
+  rho: Matrix; state: { re: number[]; im: number[] }; probs: number[]; program: string; noisy: boolean; errors: boolean;
+  correction: CorrectionRun | null;
+  statistics: Statistics; middle: Readout[]; readout: Readout | null;
+}
 
 const validShots = (s: string) => /^\d{1,7}$/.test(s) && Number(s) >= 1 && Number(s) <= MAX_SHOTS;
 const more = (n: number) => { const s = 10 ** (String(n).length - 1); return Math.min(MAX_SHOTS, (Math.floor(n / s) + 1) * s); };
@@ -99,6 +106,9 @@ export default function Results({ data, out, nq, picked, onPick, shots, onShots 
 
   return (
     <>
+      {out.readout && (data.readout || data.middle.length > 0) && <ReadoutTable middle={data.middle} final={data.readout} noisy={data.noisy} />}
+      {data.correction && <CorrectionResults key={'c' + data.program} program={data.program} run={data.correction} />}
+      {out.stats && (data.noisy || data.errors) && <StatisticsTable key={data.program} program={data.program} exact={data.statistics} code={data.correction?.code ?? null} />}
       <div className="plots-for">
         <h2>Plots for</h2>
         {Array.from({ length: nq }, (_, q) => <button key={q} type="button" aria-pressed={qubits.includes(q)} onClick={() => toggle(q)}>q{q}</button>)}
@@ -136,9 +146,4 @@ export default function Results({ data, out, nq, picked, onPick, shots, onShots 
       </div>
     </>
   );
-}
-
-function complex(re: number, im: number) {
-  const r = Math.abs(re) > 1e-3 ? fixed(re) : '', i = Math.abs(im) > 1e-3 ? (im < 0 ? '−' : r ? '+' : '') + Math.abs(im).toFixed(2) + 'i' : '';
-  return r && i ? `(${r}${i})` : r || i;
 }

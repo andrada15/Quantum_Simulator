@@ -3,6 +3,11 @@ import { MAX_SHOTS } from '../lib/analysis';
 
 export const fixed = (v: number, d = 2) => { const s = v.toFixed(d); return Number(s) === 0 ? (0).toFixed(d) : s.replace('-', '−'); };
 
+export function complex(re: number, im: number) {
+  const r = Math.abs(re) > 1e-3 ? fixed(re) : '', i = Math.abs(im) > 1e-3 ? (im < 0 ? '−' : r ? '+' : '') + Math.abs(im).toFixed(2) + 'i' : '';
+  return r && i ? `(${r}${i})` : r || i;
+}
+
 export function Bars({ values, labels }: { values: number[]; labels: string[] }) {
   return (
     <div className="bars">
