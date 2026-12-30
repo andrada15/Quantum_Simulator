@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 
-from .noise import bit_flip, phase_flip, depolarizing, amplitude_damping, idle_channels
+from .noise import IDENTITY, PAULI_X, PAULI_Y, PAULI_Z
 
 # Simulatorul multi-qubit: clasa State cu porti, zgomot, masuratori, matrice de densitate si import/export de circuite.
 
@@ -17,6 +17,10 @@ class State:
         self.noise = noise
         self.initial_values = [0] * n_qubits    # starea initiala a circuitului (pentru export)
         self.circuit = []                       # lista portilor aplicate (pentru export)
+        self.readout_results = []
+        self.correction_code = None
+        self.protected_qubits = []
+        self.syndrome_results = []
         self._recording = True
 
     def initialize_state(self, qubit_values):
@@ -29,6 +33,8 @@ class State:
         self.state = state
         self.initial_values = [int(q) for q in qubit_values]
         self.circuit = []
+        self.readout_results = []
+        self.syndrome_results = []
 
     def making_unitary_matrix(self, gate, n_gate, starting_qubit, total_qubits = None):
         if total_qubits is None:
@@ -38,21 +44,25 @@ class State:
         U = np.kron(np.kron(before, gate), after)
         return U
     
+    def _apply_unitary(self, U):
+        self.state = U @ self.state
+
     def apply_gate_no_noise(self, gate, n_gate, starting_qubit):
         # TODO task 2.3
         U = self.making_unitary_matrix(gate, n_gate, starting_qubit)
-        self.state = U @ self.state
+        self._apply_unitary(U)
 
-    def apply_gate_with_noise(self, gate, n_gate, starting_qubit):
+    def apply_gate_with_noise(self, gate, n_gate, starting_qubit, name = None):
         U = self.making_unitary_matrix(gate, n_gate, starting_qubit)
-        self.state = U @ self.state                            
-        self.apply_noise(list(range(starting_qubit, starting_qubit + n_gate)))
+        self._apply_unitary(U)
+        self.apply_noise(list(range(starting_qubit, starting_qubit + n_gate)),
+                         name if name is not None else "CUSTOM")
         
     def apply_gate(self, gate, n_gate, starting_qubit, name = None):
         if self.noise is None:
             self.apply_gate_no_noise(gate, n_gate, starting_qubit)
         else:
-            self.apply_gate_with_noise(gate, n_gate, starting_qubit)
+            self.apply_gate_with_noise(gate, n_gate, starting_qubit, name)
 
         if self._recording:
             op = {"gate": name if name is not None else "CUSTOM", "target": int(starting_qubit)}
@@ -169,8 +179,8 @@ class State:
 
     def apply_controlled_U(self, gate, n_gate, control_qubit, target_qubit):
         U = self.controlled_U_matrix(gate, n_gate, control_qubit, target_qubit)
-        self.state = U @ self.state
-        self.apply_noise([control_qubit] + list(range(target_qubit, target_qubit + n_gate)))
+        self._apply_unitary(U)
+        self.apply_noise([control_qubit] + list(range(target_qubit, target_qubit + n_gate)), "CU")
         if self._recording:
             self.circuit.append({"gate": "CU", "control": int(control_qubit), "target": int(target_qubit),
                                  "n_qubits": int(n_gate), "matrix": self._matrix_to_json(gate)})
@@ -243,6 +253,10 @@ class State:
             elif name == "CU":
                 self.apply_controlled_U(self._matrix_from_json(op["matrix"]), op["n_qubits"],
                                         op["control"], op["target"])
+            elif name == "READOUT":
+                self.readout(op["qubits"])
+            elif name == "ERROR":
+                self.apply_error(op["error"], op["target"])
             else:
                 raise ValueError(f"Unknown gate: {name}")
 
@@ -257,6 +271,7 @@ class State:
         rho = np.zeros((2 ** self.n_qubits, 2 ** self.n_qubits), dtype = complex)
         for _ in range(shots):
             run = State(self.n_qubits, self.noise)
+            run.correction_code, run.protected_qubits = self.correction_code, self.protected_qubits
             run.initialize_state(self.initial_values)
             run.run_ops(self.circuit)
             rho += np.outer(run.state, run.state.conj())
@@ -269,30 +284,52 @@ class State:
 
     #add ability to simulate quantum noise: random bit-flip (X-gate) and random phase
     #flip (Z-gate) for each qubit after each gate applied with probability p (configurable)
-    def apply_noise(self, touched):                            # touched = qubitii atinsi de poarta
-        nm = self.noise
-        if nm is None:
+    def apply_noise(self, touched_qubits, gate_name):          # touched_qubits = qubitii atinsi de poarta
+        if self.noise is None:
             return                                             # fara zgomot
-        multi = len(touched) >= 2
-        t = nm.t_2q if multi else nm.t_1q                      # cat dureaza poarta (pentru T1/T2)
-        p_gate = nm.p_depol_2q if multi else nm.p_depol_1q     # eroarea de poarta potrivita
-        for q in range(self.n_qubits):                         # TOTI qubitii (cerinta: "for each qubit")
-            touch = q in touched
-            chans = []
-            if touch and nm.over_rotation:                     # eroare coerenta: rotatie Z fixa
-                a = nm.over_rotation
-                self._kraus_on_qubit([np.diag([np.exp(-1j * a / 2), np.exp(1j * a / 2)])], q)
-            if touch and p_gate > 0:
-                chans.append(depolarizing(p_gate))             # eroare de poarta doar pe qubitii atinsi
-            if touch and nm.p_loss > 0:
-                chans.append(amplitude_damping(nm.p_loss))     # pierdere (fotoni, atomi)
-            if nm.p_x > 0:
-                chans.append(bit_flip(nm.p_x))                 # X cu prob. p (cerinta)
-            if nm.p_z > 0:
-                chans.append(phase_flip(nm.p_z))               # Z cu prob. p, independent (cerinta)
-            chans += idle_channels(t, nm.T1, nm.T2)            # decoerenta pe durata portii, pe toti qubitii
-            for ops in chans:
-                self._kraus_on_qubit(ops, q)                   
+        for qubit in range(self.n_qubits):                     # TOTI qubitii (cerinta: "for each qubit")
+            channels = self.noise.channels_for(gate_name, qubit, touched_qubits)
+            if qubit in self.protected_qubits:
+                self._correct_qubit([channels] * 3, qubit, gate_name)
+            else:
+                for channel in channels:
+                    self._kraus_on_qubit(channel, qubit)
+
+    def protect_qubits(self, code, qubits = None):
+        qubits = range(self.n_qubits) if qubits is None else np.atleast_1d(qubits)
+        qubits = sorted({int(qubit) for qubit in qubits})
+        if not all(0 <= qubit < self.n_qubits for qubit in qubits):
+            raise ValueError(f"The qubits must be between 0 and {self.n_qubits - 1}, got {qubits}")
+        if self.circuit:
+            raise ValueError("Choose the protected qubits before the first gate")
+        self.correction_code, self.protected_qubits = code, qubits
+        return self
+
+    def apply_error(self, error, qubit):
+        paulis = {"I": IDENTITY, "X": PAULI_X, "Y": PAULI_Y, "Z": PAULI_Z}
+        if len(error) != 3 or not set(error) <= set(paulis):
+            raise ValueError("The error must have 3 letters from I, X, Y, Z, one for each qubit of the code (for example XII)")
+        if not 0 <= qubit < self.n_qubits:
+            raise ValueError(f"The qubit must be between 0 and {self.n_qubits - 1}, got {qubit}")
+
+        if qubit in self.protected_qubits:
+            self._correct_qubit([[[paulis[letter]]] for letter in error], qubit, "ERROR")
+        else:
+            first_error = next((letter for letter in error if letter != "I"), "I")
+            self._kraus_on_qubit([paulis[first_error]], qubit)
+        if self._recording:
+            self.circuit.append({"gate": "ERROR", "target": int(qubit), "error": error})
+
+    def _record_syndrome(self, gate_name, qubit, probabilities):
+        self.syndrome_results.append({"step": len(self.circuit), "gate": gate_name, "qubit": int(qubit),
+                                      "probabilities": probabilities})
+
+    def _correct_qubit(self, data_channels, qubit, gate_name):
+        logical_channels = self.correction_code.logical_channels(data_channels)
+        choices = [(syndrome, operator) for syndrome, operators in logical_channels.items() for operator in operators]
+        chosen = self._kraus_on_qubit([operator for _, operator in choices], qubit)
+        self._record_syndrome(gate_name, qubit, {syndrome: float(syndrome == choices[chosen][0])
+                                                 for syndrome in logical_channels})
 
 
     #add ability to compute the quantum fidelity between two states
@@ -310,6 +347,44 @@ class State:
         self.state = np.zeros_like(self.state)
         self.state[index] = 1
         return result
+
+    def readout(self, qubits = None):
+        if qubits is None:
+            qubits = range(self.n_qubits)
+        qubits = [int(qubit) for qubit in np.atleast_1d(qubits)]
+        if not qubits or len(set(qubits)) != len(qubits) or not all(0 <= qubit < self.n_qubits for qubit in qubits):
+            raise ValueError(f"The qubits must be different and between 0 and {self.n_qubits - 1}, got {qubits}")
+
+        amplitudes = np.moveaxis(self.state.reshape([2] * self.n_qubits), qubits, range(len(qubits)))
+        probabilities = (np.abs(amplitudes) ** 2).reshape(2 ** len(qubits), -1).sum(axis = 1)
+        probabilities = probabilities / probabilities.sum()
+        actual_index = np.random.choice(len(probabilities), p = probabilities)
+        actual_bits = [int(bit) for bit in format(actual_index, f"0{len(qubits)}b")]
+        read_bits = list(actual_bits)
+
+        if self.noise is not None:
+            collapsed = np.zeros_like(amplitudes)
+            collapsed[tuple(actual_bits)] = amplitudes[tuple(actual_bits)]
+            collapsed = np.moveaxis(collapsed, range(len(qubits)), qubits).reshape(-1)
+            self.state = collapsed / np.linalg.norm(collapsed)
+
+            for position, qubit in enumerate(qubits):
+                if np.random.random() < self.noise.readout_error_for(qubit):
+                    read_bits[position] = 1 - read_bits[position]
+            probabilities = self.noise.add_readout_error(probabilities, qubits)
+
+        read_index = int("".join(map(str, read_bits)), 2)
+        output = {"qubits": qubits,
+                  "result": "".join(map(str, read_bits)),
+                  "probability": float(probabilities[read_index]),
+                  "probabilities": {format(index, f"0{len(qubits)}b"): float(probability)
+                                    for index, probability in enumerate(probabilities)},
+                  "actual_result": "".join(map(str, actual_bits)),
+                  "next_state": self.state.copy()}
+        self.readout_results.append(output)
+        if self._recording:
+            self.circuit.append({"gate": "READOUT", "qubits": qubits})
+        return output
 
     def apply_kraus(self, operators):
         dim = len(self.state)
@@ -333,6 +408,7 @@ class State:
         probs /= probs.sum()                                   
         m = np.random.choice(len(ops), p=probs)                
         self.state = cands[m] / np.linalg.norm(cands[m])  
+        return m
 
     def prob_qubit_is_one(self, qubit):
         P1 = np.array([[0, 0], [0, 1]], dtype = complex)
